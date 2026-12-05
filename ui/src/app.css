@@ -95,7 +95,8 @@
 }
 
 /* ipucu: data-tip (+ data-tip-side) */
-[data-tip] { position: relative; }
+/* katmanda: katmansız kural Tailwind'in absolute/fixed sınıflarını eziyordu (ipuçlu absolute düğmeler akışa düşüyordu) */
+@layer components { [data-tip] { position: relative; } }
 [data-tip]:hover::after {
   content: attr(data-tip); position: absolute; z-index: 120; pointer-events: none; white-space: pre;
   background: var(--color-ink); color: var(--color-paper); padding: 4px 7px; font: 500 11.5px/1.35 var(--font-mono);

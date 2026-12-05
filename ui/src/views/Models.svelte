@@ -39,7 +39,7 @@
   // kartta görünen teknik künye: motor, bu bilgisayarda nerede çalışır, nicemleme, bellek, adım, hız/kalite
   const gpu = $derived(app.hw?.gpu_kind ?? 'none');
   const quantName = (q: string) => (i18n.locale === 'en' ? q.replace('dinamik', 'dynamic') : q);
-  function specs(m: Model): [string, string][] {
+  function specs(m: Model): [string, string, string?][] {
     const p: any = (m as any).params ?? {};
     const vram = m.min_vram_gb ? `≥ ${m.min_vram_gb} GB` : '—';
     const ram = m.min_ram_gb ? `≥ ${m.min_ram_gb} GB` : '—';
@@ -71,7 +71,7 @@
         [t('spec.on_pc'), 'GPU · CUDA'],
         [t('spec.quant'), quantName(p.quant ?? '4-bit dinamik')],
         [t('spec.steps'), String(p.steps ?? '—')],
-        ['VRAM', vram],
+        ['VRAM', vram, p.low_vram_gb ? t('spec.low_vram', { gb: p.low_vram_gb }) : ''],
         ['RAM', ram],
       ];
     }
@@ -142,10 +142,13 @@
 
               {#if specs(m).length}
                 <div class="mt-3 grid grid-cols-3 gap-[1.5px] bg-ink border-[1.5px] border-ink">
-                  {#each specs(m) as [k, v]}
+                  {#each specs(m) as [k, v, note]}
                     <div class="bg-sheet px-2.5 py-1.5 flex items-baseline gap-2">
                       <span class="eyebrow !text-[9.5px] w-[68px] shrink-0">{k}</span>
-                      <span class="mono text-[11.5px] font-semibold truncate" title={v}>{v}</span>
+                      <span class="min-w-0 flex flex-col">
+                        <span class="mono text-[11.5px] font-semibold truncate" title={v}>{v}</span>
+                        {#if note}<span class="mono text-[10.5px] muted leading-tight">{note}</span>{/if}
+                      </span>
                     </div>
                   {/each}
                 </div>

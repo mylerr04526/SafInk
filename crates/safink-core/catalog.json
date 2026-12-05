@@ -245,6 +245,7 @@
     "steps": 4,
     "guidance": 1.0,
     "quant": "4-bit dinamik",
+    "low_vram_gb": 4,
     "multiple": 16,
     "prompt": "Erase only the lettering and sound effect characters. Do not remove or alter any other lines or marks in the artwork."
    },
@@ -413,6 +414,7 @@
     "steps": 4,
     "guidance": 1.0,
     "quant": "8-bit dinamik",
+    "low_vram_gb": 4,
     "multiple": 16,
     "prompt": "Erase only the lettering and sound effect characters. Do not remove or alter any other lines or marks in the artwork."
    },

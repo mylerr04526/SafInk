@@ -125,7 +125,8 @@
     {#if app.project}
       <button class="btn btn-icon print absolute top-4 right-4 z-10 !h-10 !w-10" aria-label={t('common.close')} data-tip="{t('home.back_desk')}  Esc" onclick={close}><X size={18} strokeWidth={2.5} /></button>
     {/if}
-    <div class="max-w-[1120px] px-8 pt-7 pb-12">
+    <!-- kapat düğmesi varken sağda ona yer bırakılır (dar pencerede kartların üstüne binmesin) -->
+    <div class="max-w-[1120px] pl-8 {app.project ? 'pr-20' : 'pr-8'} pt-7 pb-12">
       {#if resume && app.last && sel === 'recent'}
         <!-- kaldığın yerden devam: tek tıkla son bölüm ve sayfa -->
         <button class="koma w-full mb-[18px] flex items-stretch text-left group hover:bg-ink hover:text-paper transition-colors" onclick={() => app.resume()}>

@@ -288,6 +288,7 @@ export const tr = {
   'spec.operation': 'Çalışma',
   'spec.quant': 'Nicemleme',
   'spec.steps': 'Adım',
+  'spec.low_vram': 'düşük VRAM ≥ {gb} GB',
   'spec.gpu': 'Ekran kartı',
   'spec.cpu': 'İşlemci',
   'spec.window': '512 px pencere',

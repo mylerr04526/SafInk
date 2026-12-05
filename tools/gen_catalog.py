@@ -101,11 +101,13 @@ add(id="sdcpp-flux2-klein-4b", name="FLUX.2 Klein 4B", backend="sdcpp", kind="re
            hf_file("unsloth/Qwen3-4B-GGUF", "Qwen3-4B-UD-Q4_K_XL.gguf", "llm"),
            hf_file("Comfy-Org/flux2-dev", "split_files/vae/flux2-vae.safetensors", "vae")])
 MIN_VRAM_8BIT = 8  # ölçüm: normal kip ~6,5 GB tepe, düşük VRAM kipi ~2,6 GB
+# Düşük VRAM kipinde (ardışık CPU boşaltma) SDNQ Klein ~2,6 GB tepe yapar (4-bit ve 8-bit, 0.6.2 ölçümü); kartta "düşük VRAM'de ≥ 4 GB" yazar.
+LOW_VRAM_SDNQ = 4
 repo = "Disty0/FLUX.2-klein-4B-SDNQ-4bit-dynamic"
 add(id="sdnq-flux2-klein-4b", name="FLUX.2 Klein 4B (NVIDIA)", backend="sdnq", kind="redraw", mode="edit",
     description="Aynı model, NVIDIA kartlar için; ince ayrıntıda daha iyi olabilir.", description_en="Same model, for NVIDIA cards; may be better on fine detail.",
     license="Apache-2.0", license_url="https://huggingface.co/" + repo, min_vram_gb=6, min_ram_gb=16, hf_repo=repo,
-    params={"pipeline": "Flux2KleinPipeline", "steps": 4, "guidance": 1.0, "quant": "4-bit dinamik", **PAGE},
+    params={"pipeline": "Flux2KleinPipeline", "steps": 4, "guidance": 1.0, "quant": "4-bit dinamik", "low_vram_gb": LOW_VRAM_SDNQ, **PAGE},
     files=hf_repo_all(repo))
 # 8-bit (MangaTranslator FLUX_SDNQ_QUANT_REPOS["flux_klein_4b"]["8bit"]): modular depo (model_index.json yok; bileşenler alt klasörlerde,
 # worker bunları tek tek yükler). Metin kodlayıcı da 8-bit olduğundan indirme ~8.7 GB; çalışma VRAM'i 4-bit ile benzer.
@@ -113,7 +115,7 @@ repo8 = "SamuelTallet/FLUX.2-klein-4B-SDNQ-8bit-dynamic-hadamard256"
 add(id="sdnq-flux2-klein-4b-8bit", name="FLUX.2 Klein 4B (NVIDIA, 8-bit)", backend="sdnq", kind="redraw", mode="edit",
     description="Aynı model, 8-bit nicemleme: 4-bit'ten daha az bozulma, daha büyük indirme (~8,7 GB). Yalnızca NVIDIA.", description_en="Same model with 8-bit quantization: less quantization loss than 4-bit, larger download (~8.7 GB). NVIDIA only.",
     license="Apache-2.0", license_url="https://huggingface.co/" + repo8, min_vram_gb=MIN_VRAM_8BIT, min_ram_gb=16, hf_repo=repo8,
-    params={"pipeline": "Flux2KleinPipeline", "steps": 4, "guidance": 1.0, "quant": "8-bit dinamik", **PAGE},
+    params={"pipeline": "Flux2KleinPipeline", "steps": 4, "guidance": 1.0, "quant": "8-bit dinamik", "low_vram_gb": LOW_VRAM_SDNQ, **PAGE},
     files=hf_repo_all(repo8))
 
 json.dump({"version": 2, "sdcpp_tag": tag, "models": models}, sys.stdout, indent=1, ensure_ascii=False)

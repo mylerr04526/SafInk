@@ -301,6 +301,7 @@ export const en: Record<Key, string> & Record<`${string}.one`, string> = {
   'spec.operation': 'Operation',
   'spec.quant': 'Quantization',
   'spec.steps': 'Steps',
+  'spec.low_vram': 'low VRAM ≥ {gb} GB',
   'spec.gpu': 'Graphics card',
   'spec.cpu': 'Processor',
   'spec.window': '512 px window',
