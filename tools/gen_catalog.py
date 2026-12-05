@@ -96,7 +96,9 @@ add(id="tool-sdnq-env", name="Python ortamı", backend="tool", kind="runtime", v
 add(id="sdcpp-flux2-klein-4b", name="FLUX.2 Klein 4B", backend="sdcpp", kind="redraw", mode="edit", recommended=True,
     description="Desenli ve karmaşık arka planı yeniden çizerek yazıyı siler. Her ekran kartında çalışır.", description_en="Erases the text by redrawing patterned and complex backgrounds. Works on any graphics card.",
     license="Apache-2.0", license_url="https://huggingface.co/unsloth/FLUX.2-klein-4B-GGUF", min_vram_gb=6, min_ram_gb=16,
-    params={"steps": 4, "cfg": 1.0, "guidance": 1.0, "sampler": "euler", "offload": True, "vae_tile": 512, "quant": "GGUF Q4_K_M", **PAGE},
+    params={"steps": 4, "cfg": 1.0, "guidance": 1.0, "sampler": "euler", "offload": True, "vae_tile": 512, "quant": "GGUF Q4_K_M",
+            # ölçüm (RTX 4060 Ti, 15 bölge): -%17 (sd.cpp 1063) / -%23 (1198); warmup=1 şart (varsayılan 8 > 4 adım, aksi halde önbellek hiç açılmaz)
+            "cache_mode": "dbcache", "cache_threshold": 0.08, "cache_warmup": 1, **PAGE},
     files=[hf_file("unsloth/FLUX.2-klein-4B-GGUF", "flux-2-klein-4b-Q4_K_M.gguf", "diffusion"),
            hf_file("unsloth/Qwen3-4B-GGUF", "Qwen3-4B-UD-Q4_K_XL.gguf", "llm"),
            hf_file("Comfy-Org/flux2-dev", "split_files/vae/flux2-vae.safetensors", "vae")])

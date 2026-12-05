@@ -197,6 +197,9 @@
     "offload": true,
     "vae_tile": 512,
     "quant": "GGUF Q4_K_M",
+    "cache_mode": "dbcache",
+    "cache_threshold": 0.08,
+    "cache_warmup": 1,
     "multiple": 16,
     "prompt": "Erase only the lettering and sound effect characters. Do not remove or alter any other lines or marks in the artwork."
    },

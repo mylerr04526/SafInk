@@ -119,8 +119,16 @@ impl SdCppInpainter {
         // adım önbelleği (örn. "dbcache": 8 adımda ~%20 hız, görüntü farkı ihmal edilebilir); eşik isteğe bağlı
         if let Some(mode) = self.spec.params.get("cache_mode").and_then(|v| v.as_str()) {
             p("--cache-mode", mode.to_string());
+            // dbcache/spectrum varsayılan ısınması (8 adım) 4 adımlık Klein'da önbelleği hiç açmaz; bu yüzden ısınma da ayarlanır
+            let mut opts: Vec<String> = Vec::new();
             if let Some(th) = self.spec.params.get("cache_threshold").and_then(|v| v.as_f64()) {
-                p("--cache-option", format!("threshold={th}"));
+                opts.push(format!("threshold={th}"));
+            }
+            if let Some(w) = self.spec.params.get("cache_warmup").and_then(|v| v.as_f64()) {
+                opts.push(format!("warmup={}", w as u32));
+            }
+            if !opts.is_empty() {
+                p("--cache-option", opts.join(","));
             }
         }
         // 24 GB+ ekran kartında ağırlıklar VRAM'de kalır (daha hızlı); altında RAM'e boşaltılır. Düşük VRAM kipi her zaman boşaltır.
