@@ -1,6 +1,7 @@
 import { listen, pick } from './host';
 import { api, type Settings, type JobEvt, type Model, type Hardware, type Page, type Preset } from './api';
 import { i18n, t, type Locale } from './i18n/index.svelte';
+import { morph } from './morph';
 
 export type Tool = 'hand' | 'zoom' | 'brush' | 'eraser' | 'lasso';
 export type PrefsTab = 'clean' | 'export' | 'models';
@@ -9,6 +10,7 @@ interface Ask { text: string; ok: string; danger: boolean; resolve: (v: boolean)
 interface DlState { stage: string; done: number; total: number; file: string; phase: string }
 interface Layer { vis: boolean; op: number }
 
+export interface DeskShot { url: string; w: number; h: number }
 export interface Opts { preset_id: string; model_id: string; confidence: number; dilation: number; feather: number }
 
 export interface LastOpen { chapterId: number; name: string; manga: string; pageId: number; index: number }
@@ -62,7 +64,9 @@ class AppState {
   opts = $state<Opts>(load('safink.opts', { preset_id: 'fast', model_id: 'lama-manga', confidence: 0.25, dilation: 2, feather: 4 }));
 
   // tuval köprüsü
-  cv = $state<{ fit: (m: 'width' | 'page') => void; zoomTo: (z: number) => void; undo: () => void; redo: () => void; flush: () => Promise<void>; reloadAll: () => void } | null>(null);
+  cv = $state<{ fit: (m: 'width' | 'page') => void; zoomTo: (z: number) => void; undo: () => void; redo: () => void; flush: () => Promise<void>; reloadAll: () => void; snapshot: () => DeskShot | null } | null>(null);
+  /** Kütüphaneye geçerken masanın o anki görüntüsü: "masada" kartında gösterilir, geçiş bu kareden oraya küçülür. */
+  deskShot = $state<DeskShot | null>(null);
   canUndo = $state(false);
   canRedo = $state(false);
   zoomPct = $state(100);
@@ -100,6 +104,18 @@ class AppState {
     const l: LastOpen = { chapterId: p.chapterId, name: p.name, manga: p.manga, pageId: pg.id, index: this.index };
     this.last = l;
     try { localStorage.setItem('safink.last', JSON.stringify(l)); } catch {}
+  }
+  /** Kütüphaneyi açar; açık bir bölüm varsa masa küçülüp kütüphanedeki "masada" kartına iner. */
+  openHome() {
+    if (this.dialog === 'start') return;
+    if (!this.project) { this.dialog = 'start'; return; }
+    this.deskShot = this.cv?.snapshot() ?? null;
+    morph(() => { this.dialog = 'start'; });
+  }
+  /** Kütüphaneden masaya döner (açık bölüm yoksa bir şey yapmaz); masa karttan büyüyerek açılır. */
+  closeHome() {
+    if (!this.project || this.dialog !== 'start') return;
+    morph(() => { this.dialog = null; });
   }
   forgetLast() { this.last = null; try { localStorage.removeItem('safink.last'); } catch {} }
 

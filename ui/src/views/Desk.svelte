@@ -15,7 +15,9 @@
     <div class="absolute left-[22px] right-0 top-[40px] h-[22px] bg-sheet border-b-[1.5px] border-ink z-10 overflow-hidden"><Ruler dir="h" /></div>
     <div class="absolute left-0 top-[62px] bottom-0 w-[22px] bg-sheet border-r-[1.5px] border-ink z-10 overflow-hidden"><Ruler dir="v" /></div>
   {/if}
-  <div class="mat absolute {app.page ? 'left-[22px] top-[62px]' : 'left-0 top-0'} right-0 bottom-0">
+  <!-- desk-view: kütüphaneye geçerken bu mat küçülüp "masada" kartına iner (lib/morph.ts); kütüphane açıkken ad kartta -->
+  <div class="mat absolute {app.page ? 'left-[22px] top-[62px]' : 'left-0 top-0'} right-0 bottom-0"
+    style="view-transition-name:{app.project && app.dialog !== 'start' ? 'desk-view' : 'none'}">
     <Canvas />
     {#if app.page}
       <ToolRail />

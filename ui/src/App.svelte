@@ -36,7 +36,7 @@
     if (ctrl) {
       if (k === 'z') { e.shiftKey ? app.cv?.redo() : app.cv?.undo(); e.preventDefault(); }
       else if (k === 'y') { app.cv?.redo(); e.preventDefault(); }
-      else if (k === 'o') { app.dialog = 'start'; e.preventDefault(); }
+      else if (k === 'o') { app.openHome(); e.preventDefault(); }
       else if (k === 'e') { app.exportChapter(false); e.preventDefault(); }
       else if (k === ',') { app.dialog = 'prefs'; e.preventDefault(); }
       else if (k === '0') { app.cv?.fit('page'); e.preventDefault(); }

@@ -146,6 +146,20 @@
     t.tex.source.update();
   }
 
+  /** Tuvalin o anki görüntüsü (saydam zeminli, küçültülmüş): kütüphanedeki "masada" kartı için. */
+  function deskSnapshot() {
+    if (!px || !cur) return null;
+    try {
+      px.renderer.render(px.stage);
+      const src = px.canvas as HTMLCanvasElement;
+      const k = Math.min(1, 900 / Math.max(1, src.width));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(src.width * k)); c.height = Math.max(1, Math.round(src.height * k));
+      c.getContext('2d')!.drawImage(src, 0, 0, c.width, c.height);
+      return { url: c.toDataURL('image/webp', 0.9), w: host.clientWidth, h: host.clientHeight };
+    } catch { return null; }
+  }
+
   // ---------- görünüm ----------
   function fit(mode: 'width' | 'page') {
     if (!cur || !px) return;
@@ -559,7 +573,7 @@
     px.renderer.on('resize', () => { placeShadow(); scheduleVisible(); });
     window.addEventListener('keydown', onKeyDown); window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onWindowBlur); document.documentElement.addEventListener('mouseleave', onDocLeave);
-    app.cv = { fit, zoomTo, undo: doUndo, redo: doRedo, flush, reloadAll: () => { app.tick++; } };
+    app.cv = { fit, zoomTo, undo: doUndo, redo: doRedo, flush, reloadAll: () => { app.tick++; }, snapshot: deskSnapshot };
     setCursor();
     if (app.page) openPage(app.page);
   });

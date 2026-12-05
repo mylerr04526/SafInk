@@ -112,3 +112,11 @@
 @keyframes slidein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .slidein { animation: slidein 140ms ease-out; }
 .fade-in { animation: tip 120ms ease-out; }
+
+/* masa ↔ kütüphane (lib/morph.ts): masa "masada" kartına küçülür / karttan büyür; geri kalan ekran hızlı bir geçişle değişir */
+::view-transition-group(desk-view) { animation-duration: 480ms; animation-timing-function: cubic-bezier(.2, .9, .2, 1); z-index: 2; }
+::view-transition-old(desk-view), ::view-transition-new(desk-view) { width: 100%; height: 100%; object-fit: cover; animation-duration: 480ms; }
+::view-transition-old(root) { animation: 220ms ease-out both vt-out; }
+::view-transition-new(root) { animation: 300ms 60ms ease-out both vt-in; }
+@keyframes vt-out { to { opacity: 0; } }
+@keyframes vt-in { from { opacity: 0; transform: translateY(8px); } }

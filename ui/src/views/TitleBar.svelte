@@ -12,7 +12,7 @@
   const busy = $derived(app.jobActive);
   const menus = $derived<{ id: string; name: string; items: Item[] }[]>([
     { id: 'file', name: t('menu.file'), items: [
-      { label: t('file.library'), kbd: 'Ctrl O', run: () => (app.dialog = 'start') },
+      { label: t('file.library'), kbd: 'Ctrl O', run: () => app.openHome() },
       { label: t('file.import_chapter'), run: () => importChapterFolder() },
       { label: t('file.add_pages'), run: importPages, disabled: !has },
       { sep: true },
@@ -82,7 +82,7 @@
 <svelte:window onpointerdown={(e) => { if (!(e.target as HTMLElement).closest('[data-keep]')) { app.menu = null; jobsOpen = false; } }} />
 
 <header class="koma col-span-full flex items-stretch z-[70] !overflow-visible">
-  <button class="flex items-center px-4 bg-ink text-paper border-r-[2.5px] border-ink" onclick={() => (app.dialog = 'start')} data-tip="{t('bar.library')}  Ctrl O">
+  <button class="flex items-center px-4 bg-ink text-paper border-r-[2.5px] border-ink" onclick={() => app.openHome()} data-tip="{t('bar.library')}  Ctrl O">
     <Logo size={26} />
   </button>
 
@@ -110,7 +110,7 @@
 
   <div class="tone-light flex-1 min-w-0 flex items-center gap-3 px-4" data-tauri-drag-region>
     {#if app.project}
-      <button class="disp text-[22px] leading-none bg-sheet px-1.5 py-1 truncate min-w-0 hover:bg-ink hover:text-paper" onclick={() => (app.dialog = 'start')}>
+      <button class="disp text-[22px] leading-none bg-sheet px-1.5 py-1 truncate min-w-0 hover:bg-ink hover:text-paper" onclick={() => app.openHome()}>
         {app.project.quick ? t('bar.quick') : app.project.manga}
       </button>
       {#if !app.project.quick}

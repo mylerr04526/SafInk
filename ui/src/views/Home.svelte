@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { X, FolderOpen, Images, Plus, Trash2, Settings, Boxes, FolderInput, ArrowRight, Pencil, Download } from 'lucide-svelte';
+  import { ArrowLeft, FolderOpen, Images, Plus, Trash2, Settings, Boxes, FolderInput, ArrowRight, Pencil, Download } from 'lucide-svelte';
   import { api, thumbUrl, type Manga, type Chapter } from '../lib/api';
   import { app } from '../lib/store.svelte';
   import { t } from '../lib/i18n/index.svelte';
@@ -71,13 +71,24 @@
     await api.deleteManga(m.id); if (sel === m.id) sel = 'recent'; await loadMangas();
   }
   const curManga = $derived(typeof sel === 'number' ? mangas.find((m) => m.id === sel) : undefined);
-  function close() { if (app.project) app.dialog = null; }
+  function close() { app.closeHome(); }
+  // "masada" kartı: kütüphaneye geçerken masa bu çerçeveye küçülür; kart görünmezken sağ altta dönüş rozeti çıkar
+  const HERO_H = 250;
+  const shotAspect = $derived(app.deskShot ? app.deskShot.w / Math.max(1, app.deskShot.h) : 1.4);
+  const heroW = $derived(Math.round(Math.min(Math.max(HERO_H * shotAspect, 180), 460)));
+  const cleanedNow = $derived(app.pages.filter((p) => p.status === 'cleaned').length);
+  let heroVisible = $state(true);
+  function watchHero(el: HTMLElement) {
+    const io = new IntersectionObserver(([e]) => (heroVisible = e.isIntersecting), { threshold: 0.15 });
+    io.observe(el);
+    return { destroy() { io.disconnect(); heroVisible = true; } };
+  }
   const pad = (n: number) => String(n).padStart(2, '0');
 </script>
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && close()} />
 
-<div class="fixed inset-0 z-[75] bg-paper p-[10px] grid gap-[10px] fade-in" style="grid-template-columns:250px minmax(0,1fr); grid-template-rows:minmax(0,1fr)">
+<div class="fixed inset-0 z-[75] bg-paper p-[10px] grid gap-[10px] {app.project ? '' : 'fade-in'}" style="grid-template-columns:250px minmax(0,1fr); grid-template-rows:minmax(0,1fr)">
   <!-- kütüphane rafı -->
   <aside class="koma flex flex-col overflow-hidden">
     <div class="h-[64px] shrink-0 bg-ink text-paper flex items-center px-4" data-tauri-drag-region><Logo size={30} /></div>
@@ -122,12 +133,35 @@
 
   <!-- içerik -->
   <main class="koma overflow-y-auto bg-desk">
-    {#if app.project}
-      <button class="btn btn-icon print absolute top-4 right-4 z-10 !h-10 !w-10" aria-label={t('common.close')} data-tip="{t('home.back_desk')}  Esc" onclick={close}><X size={18} strokeWidth={2.5} /></button>
-    {/if}
-    <!-- kapat düğmesi varken sağda ona yer bırakılır (dar pencerede kartların üstüne binmesin) -->
-    <div class="max-w-[1120px] pl-8 {app.project ? 'pr-20' : 'pr-8'} pt-7 pb-12">
-      {#if resume && app.last && sel === 'recent'}
+    <div class="max-w-[1120px] px-8 pt-7 pb-12">
+      {#if app.project}
+        <!-- masada: açık bölüm kütüphanede en önde; masa buraya küçülerek iner, tıklayınca buradan büyür -->
+        <section class="koma mb-[22px] flex items-stretch shadow-[6px_6px_0_var(--color-ink)]" use:watchHero>
+          <button class="deskmat relative shrink-0 border-r-[2.5px] border-ink overflow-hidden bg-desk cursor-zoom-in"
+            style="height:{HERO_H}px; width:{heroW}px; view-transition-name:desk-view"
+            aria-label={t('home.back_desk')} onclick={close}>
+            {#if app.deskShot}<img src={app.deskShot.url} alt="" class="absolute inset-0 w-full h-full object-cover" draggable="false" />
+            {:else if app.page}<img src={thumbUrl(app.page.id, app.page.rev)} alt="" class="absolute inset-y-[8%] left-1/2 -translate-x-1/2 h-[84%] bg-white border-[1.5px] border-ink" draggable="false" />{/if}
+          </button>
+          <div class="flex-1 min-w-0 px-6 py-5 flex flex-col relative">
+            <span class="absolute right-5 top-4"><Stamp size={72} text={t('home.on_desk_stamp')} /></span>
+            <span class="eyebrow">{t('home.on_desk')}</span>
+            <span class="disp text-[34px] leading-none mt-2.5 truncate pr-20">{app.project.manga}</span>
+            <span class="mono text-[12.5px] mt-2 truncate pr-20">{app.project.quick ? '' : app.project.name + ' · '}P.{pad(app.index + 1)} / {pad(app.pages.length)}</span>
+            <div class="mt-3.5 flex items-center gap-2.5">
+              <span class="w-48 h-[11px] border-[1.5px] border-ink bg-sheet relative"><span class="absolute inset-y-0 left-0 {cleanedNow === app.pages.length && cleanedNow ? 'bg-ink' : 'tone'}" style="width:{app.pages.length ? (cleanedNow / app.pages.length) * 100 : 0}%"></span></span>
+              <span class="mono text-[11.5px] font-semibold">{t('home.on_desk_clean', { n: cleanedNow, total: app.pages.length })}</span>
+            </div>
+            <div class="flex-1 min-h-4"></div>
+            <button class="btn print btn-ink !h-[50px] !px-5 self-start !gap-3 group" onclick={close}>
+              <ArrowLeft size={18} strokeWidth={2.5} class="transition-transform group-hover:-translate-x-1" />
+              <span class="disp text-[21px] leading-none font-normal">{t('home.back_page', { n: pad(app.index + 1) })}</span>
+              <span class="kbd opacity-70">ESC</span>
+            </button>
+          </div>
+        </section>
+      {/if}
+      {#if resume && app.last && sel === 'recent' && !app.project}
         <!-- kaldığın yerden devam: tek tıkla son bölüm ve sayfa -->
         <button class="koma w-full mb-[18px] flex items-stretch text-left group hover:bg-ink hover:text-paper transition-colors" onclick={() => app.resume()}>
           <span class="w-[64px] shrink-0 border-r-[2.5px] border-ink bg-white overflow-hidden"><img src={thumbUrl(resume.pageId, 1)} alt="" class="w-full h-full object-cover object-top" draggable="false" /></span>
@@ -220,4 +254,20 @@
       </div>
     </div>
   </main>
+  {#if app.project && !heroVisible}
+    <!-- kart kaydırılıp görünmez olunca: sağ altta masaya dönüş rozeti -->
+    <button class="absolute right-8 bottom-8 z-20 koma shadow-[5px_5px_0_var(--color-ink)] flex items-stretch slidein group hover:bg-ink hover:text-paper transition-colors" onclick={close}>
+      {#if app.page}<span class="w-[46px] border-r-[2.5px] border-ink bg-white overflow-hidden"><img src={thumbUrl(app.page.id, app.page.rev)} alt="" class="w-full h-full object-cover object-top" draggable="false" /></span>{/if}
+      <span class="flex items-center gap-2.5 px-4 h-[54px]"><ArrowLeft size={16} strokeWidth={2.5} /><span class="disp text-[18px] leading-none">{t('home.back_page', { n: pad(app.index + 1) })}</span><span class="kbd opacity-70">ESC</span></span>
+    </button>
+  {/if}
 </div>
+
+<style>
+  .deskmat {
+    background-image:
+      linear-gradient(#12121216 1px, transparent 1px), linear-gradient(90deg, #12121216 1px, transparent 1px),
+      linear-gradient(#1212120b 1px, transparent 1px), linear-gradient(90deg, #1212120b 1px, transparent 1px);
+    background-size: 25px 25px, 25px 25px, 5px 5px, 5px 5px;
+  }
+</style>
