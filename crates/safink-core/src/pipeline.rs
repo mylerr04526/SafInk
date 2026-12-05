@@ -163,7 +163,7 @@ pub fn flat_fill(img: &RgbImage, m: &GrayImage, feather: u32, c: &FlatCfg) -> Fl
     flat_fill_impl(img, m, feather, c, None)
 }
 
-/// `parts` verilirse (sunucu sınıflandırması) karar `server_flat_color` ile, yoksa halka kuralıyla verilir; boyama aynıdır.
+/// `parts` verilirse (sunucu sınıflandırması) önce `server_flat_color`, o reddederse halka kuralı; yoksa yalnız halka kuralı. Boyama aynıdır.
 fn flat_fill_impl(img: &RgbImage, m: &GrayImage, feather: u32, c: &FlatCfg, parts: Option<&[FlatPart]>) -> FlatOut {
     let (w, h) = (img.width() as i32, img.height() as i32);
     let (labels, spans) = label_components(m);
@@ -194,7 +194,9 @@ fn flat_fill_impl(img: &RgbImage, m: &GrayImage, feather: u32, c: &FlatCfg, part
     for l in 1..=n {
         let b = bb[l];
         let col = match parts {
-            Some(p) => server_flat_color(img, m, [b.0 as u32, b.1 as u32, b.2 as u32 + 1, b.3 as u32 + 1], p),
+            // Sunucu sınıflandırıcısı gerçek balonların bir kısmına çok düşük olasılık veriyor (yalnız sentetik veriyle eğitildi);
+            // "hayır" derse yerel halka kuralı da sorulur: halka düz ve altından çizgi/desen geçmiyorsa yine doldurulur.
+            Some(p) => server_flat_color(img, m, [b.0 as u32, b.1 as u32, b.2 as u32 + 1, b.3 as u32 + 1], p).or_else(|| ring_decision(img, &labels, l, b, pad, mraw, c).and_then(pure_bw)),
             None => ring_decision(img, &labels, l, b, pad, mraw, c),
         };
         let Some(col) = col else {
@@ -259,6 +261,17 @@ pub const SAFE_DEV: i32 = 30;
 pub const SAFE_DEV_FRAC: f64 = 0.25;
 pub const SAFE_MIN_PIXELS: usize = 16;
 
+/// Halka kuralı yedeği yalnız saf beyaz/siyah zeminde doldurur (sunucu kuralıyla aynı ilke: gri zemin modele gider); dolgu saf 255/0.
+fn pure_bw(c: [u8; 3]) -> Option<[u8; 3]> {
+    if c.iter().all(|&v| v >= SAFE_WHITE) {
+        Some([255; 3])
+    } else if c.iter().all(|&v| v <= SAFE_BLACK) {
+        Some([0; 3])
+    } else {
+        None
+    }
+}
+
 fn median_u8(v: &mut [u8]) -> u8 {
     v.sort_unstable();
     let mid = v.len() / 2;
@@ -266,11 +279,37 @@ fn median_u8(v: &mut [u8]) -> u8 {
 }
 
 /// `bbox`: `[x0, y0, x1, y1)` (x1/y1 dışta).
-pub fn server_flat_color(img: &RgbImage, m: &GrayImage, bbox: [u32; 4], parts: &[FlatPart]) -> Option<[u8; 3]> {
+pub fn server_flat_color(img: &RgbImage, m: &GrayImage, bbox: [u32; 4], parts: &[FlatPart]) -> Option<[u8; 3]> { server_flat_decide(img, m, bbox, parts).ok() }
+
+/// `server_flat_color` kararının nedeni (tanı: hangi kural bileşeni modele gönderdi).
+#[derive(Clone, Debug, PartialEq)]
+pub enum FlatReject {
+    /// bileşen kutusuyla kesişen sunucu parçası yok
+    NoPart,
+    /// kesişen parçalardan en düşük `p_flat` (< `FLAT_P_MIN`); `n` kesişen parça sayısı
+    LowP { min_p: f32, n: usize },
+    /// ölçülecek yazı dışı piksel çok az
+    FewPixels,
+    /// ortanca renk saf beyaz/siyah değil
+    NotPure { median: [u8; 3] },
+    /// ortancadan sapan piksel oranı çok yüksek (çizgi, tram, balon kenarı)
+    Busy { median: [u8; 3], frac: f32 },
+}
+
+pub fn server_flat_decide(img: &RgbImage, m: &GrayImage, bbox: [u32; 4], parts: &[FlatPart]) -> std::result::Result<[u8; 3], FlatReject> {
     let hit: Vec<&FlatPart> = parts.iter().filter(|p| p.x0 < bbox[2] && bbox[0] < p.x1 && p.y0 < bbox[3] && bbox[1] < p.y1).collect();
-    if hit.is_empty() || hit.iter().any(|p| p.p_flat < FLAT_P_MIN) {
-        return None;
+    if hit.is_empty() {
+        return Err(FlatReject::NoPart);
     }
+    if hit.iter().any(|p| p.p_flat < FLAT_P_MIN) {
+        return Err(FlatReject::LowP { min_p: hit.iter().map(|p| p.p_flat).fold(1.0, f32::min), n: hit.len() });
+    }
+    server_flat_pixels(img, m, bbox, SAFE_DEV_FRAC)
+}
+
+/// Piksel güvenlik denetimi (`server_flat_decide`'ın ikinci adımı): yazı dışı piksellerin ortancası saf beyaz/siyah ve
+/// ortancadan sapanların oranı `dev_frac_max`'ın altında mı.
+pub fn server_flat_pixels(img: &RgbImage, m: &GrayImage, bbox: [u32; 4], dev_frac_max: f64) -> std::result::Result<[u8; 3], FlatReject> {
     let (w, h) = img.dimensions();
     let crop_pad = SAFE_PAD + SAFE_HALO + 2;
     let (cx0, cy0) = (bbox[0].saturating_sub(crop_pad), bbox[1].saturating_sub(crop_pad));
@@ -294,7 +333,7 @@ pub fn server_flat_color(img: &RgbImage, m: &GrayImage, bbox: [u32; 4], parts: &
         }
     }
     if px.len() < SAFE_MIN_PIXELS {
-        return None;
+        return Err(FlatReject::FewPixels);
     }
     let mut med = [0u8; 3];
     for k in 0..3 {
@@ -306,16 +345,16 @@ pub fn server_flat_color(img: &RgbImage, m: &GrayImage, bbox: [u32; 4], parts: &
     } else if med.iter().all(|&v| v <= SAFE_BLACK) {
         0u8
     } else {
-        return None;
+        return Err(FlatReject::NotPure { median: med });
     };
     let dev = px.iter().filter(|p| (0..3).any(|k| (p[k] as i32 - med[k] as i32).abs() > SAFE_DEV)).count();
-    if dev as f64 >= SAFE_DEV_FRAC * px.len() as f64 {
-        return None;
+    if dev as f64 >= dev_frac_max * px.len() as f64 {
+        return Err(FlatReject::Busy { median: med, frac: dev as f32 / px.len() as f32 });
     }
-    Some([col; 3])
+    Ok([col; 3])
 }
 
-/// Düz doldurma geçişi: sunucu sınıflandırması (`Some`) varsa yukarıdaki kural, yoksa (eski önbellek, sunucu sınıflandırıcısı kapalı) halka kuralı.
+/// Düz doldurma geçişi: sunucu sınıflandırması (`Some`) varsa yukarıdaki kural (reddederse halka kuralı yedek), yoksa (eski önbellek, sunucu sınıflandırıcısı kapalı) halka kuralı.
 pub fn flat_pass(img: &RgbImage, m: &GrayImage, feather: u32, parts: Option<&[FlatPart]>) -> FlatOut {
     match parts {
         Some(p) => flat_fill_impl(img, m, feather, &FLAT_CFG, Some(p)),
@@ -1001,13 +1040,36 @@ mod tests {
         (img, mask)
     }
 
+    /// `page(255)` + yazının altından geçen çapraz gri şerit (halka kuralı da reddeder).
+    fn page_striped() -> (RgbImage, GrayImage) {
+        let (mut img, mask) = page(255);
+        for y in 0..160i32 {
+            for x in 0..240i32 {
+                if (x - y - 40).abs() <= 3 && img.get_pixel(x as u32, y as u32)[0] > 128 {
+                    img.put_pixel(x as u32, y as u32, Rgb([150, 150, 150]));
+                }
+            }
+        }
+        (img, mask)
+    }
+
     #[test]
     fn server_rule_low_p_goes_to_model() {
-        let (img, mask) = page(255);
+        // sunucu "hayır" + halka kuralı da "hayır" (altından şerit geçiyor) -> model
+        let (img, mask) = page_striped();
         let f = flat_pass(&img, &mask, 2, Some(&[part(78, 68, 162, 86, 0.79)]));
         assert_eq!(f.stats, FlatStats { flat: 0, model: 1 });
         assert_eq!(f.work.as_raw(), img.as_raw());
         assert_eq!(f.remaining.as_raw(), mask.as_raw());
+    }
+
+    #[test]
+    fn server_low_p_on_plain_white_falls_back_to_ring_rule() {
+        // sınıflandırıcı düz balona düşük olasılık verse de halka düz beyazsa doldurulur
+        let (img, mask) = page(255);
+        let f = flat_pass(&img, &mask, 2, Some(&[part(78, 68, 162, 86, 0.0)]));
+        assert_eq!(f.stats, FlatStats { flat: 1, model: 0 });
+        assert!(f.work.get_pixel(120, 77)[0] >= 250);
     }
 
     #[test]
@@ -1037,7 +1099,7 @@ mod tests {
 
     #[test]
     fn server_rule_needs_a_part_and_all_parts_ok() {
-        let (img, mask) = page(255);
+        let (img, mask) = page_striped(); // halka kuralı yedeği de reddetsin: yalnız sunucu kuralı ölçülür
         // kesişen parça yok
         assert_eq!(flat_pass(&img, &mask, 2, Some(&[part(0, 0, 20, 20, 0.99)])).stats.model, 1);
         assert_eq!(flat_pass(&img, &mask, 2, Some(&[])).stats.model, 1);
@@ -1062,8 +1124,8 @@ mod tests {
         let mut mask = GrayImage::new(200, 200);
         rect(&mut mask, 48, 88, 152, 102);
         assert_eq!(flat_pass(&img, &mask, 2, None).stats.flat, 1);
-        // aynı sayfa, sunucu "parça yok" derse (veri var) model
-        assert_eq!(flat_pass(&img, &mask, 2, Some(&[])).stats, FlatStats { flat: 0, model: 1 });
+        // aynı sayfa, sunucu "parça yok" derse (veri var): halka kuralı yedeği doldurur
+        assert_eq!(flat_pass(&img, &mask, 2, Some(&[])).stats, FlatStats { flat: 1, model: 0 });
     }
 
     #[test]
