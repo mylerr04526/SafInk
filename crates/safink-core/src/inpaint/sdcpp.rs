@@ -34,6 +34,27 @@ fn seed() -> i64 {
 pub const SDCLI: &str = if cfg!(windows) { "sd-cli.exe" } else { "sd-cli" };
 
 /// Linux: paylaşımlı kütüphaneler (libstable-diffusion.so, libggml*.so) yürütülebilirin yanındadır.
+/// Bu sd.cpp ikilisi bayrağı tanıyor mu (`--help` çıktısında geçiyor mu)? İkili başına bir kez sorulur ve hatırlanır.
+pub fn supports_flag(exe: &Path, flag: &str) -> bool {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    static HELP: OnceLock<Mutex<HashMap<PathBuf, String>>> = OnceLock::new();
+    let mut g = HELP.get_or_init(|| Mutex::new(HashMap::new())).lock().unwrap();
+    let help = g.entry(exe.to_path_buf()).or_insert_with(|| {
+        let mut cmd = std::process::Command::new(exe);
+        cmd.arg("--help").stdin(std::process::Stdio::null());
+        if let Some(d) = exe.parent() {
+            cmd.current_dir(d);
+        }
+        lib_path_env(&mut cmd, exe);
+        crate::inpaint::pyworker::no_window(&mut cmd)
+            .output()
+            .map(|o| format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
+            .unwrap_or_default()
+    });
+    help.contains(flag)
+}
+
 pub fn lib_path_env(cmd: &mut std::process::Command, exe: &Path) {
     #[cfg(target_os = "linux")]
     if let Some(d) = exe.parent() {
@@ -144,6 +165,13 @@ impl SdCppInpainter {
         }
         a.push("--flash-attn".into());
         a.push("on".into());
+        // sage attention: yalnızca CUDA derlemesi (sd.cpp >= 1198; Vulkan/CPU bayrağı kabul etmez); katalogdan "sage_attn": false ile kapatılır
+        // Kurulu araç eski sürümse (sd-cli var sayıldığı için kendiliğinden güncellenmez) bayrağı tanımaz ve sunucu açılmaz:
+        // yalnızca ikili dosyanın kendi --help çıktısında --sage-attn varsa gönderilir.
+        let is_cuda = self.exe.parent().and_then(|d| d.file_name()).map_or(false, |n| n == "cuda12");
+        if is_cuda && self.spec.params.get("sage_attn").and_then(|v| v.as_bool()).unwrap_or(false) && supports_flag(&self.exe, "--sage-attn") {
+            a.push("--sage-attn".into());
+        }
         a
     }
 
@@ -255,5 +283,20 @@ impl SdCppInpainter {
             let _ = std::fs::remove_file(p);
         }
         Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod flag_tests {
+    /// Kurulu sd.cpp ikilisi varsa: --help okunur, var olan bayrak bulunur, olmayan bulunmaz. Yoksa atlanır.
+    /// (1063 de --sage-attn tanıyor; denetim daha eski kurulumları korur.)
+    #[test]
+    fn sage_attn_only_on_binaries_that_list_it() {
+        let appdata = std::env::var("APPDATA").unwrap_or_default();
+        let old = std::path::PathBuf::from(&appdata).join("com.safink.app/tools/cuda12").join(super::SDCLI);
+        if old.exists() {
+            assert!(super::supports_flag(&old, "--flash-attn"), "help okunamadı");
+            assert!(!super::supports_flag(&old, "--no-such-flag-xyz"));
+        }
     }
 }

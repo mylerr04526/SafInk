@@ -102,10 +102,10 @@ async fn export_pages(eng: Eng<'_>, page_ids: Vec<i64>, out_dir: Option<String>)
 /// Kurulum günlüğünü (logs/setup.log) dosya yöneticisinde seçili gösterir; dosya yoksa günlük klasörünü açar.
 #[tauri::command]
 fn open_setup_log(eng: Eng) {
-    let p = safink_core::applog::setup_log(&eng.paths);
     let _ = std::fs::create_dir_all(eng.paths.logs());
     #[cfg(windows)]
     {
+        let p = safink_core::applog::setup_log(&eng.paths);
         if p.exists() {
             let _ = std::process::Command::new("explorer").arg(format!("/select,{}", p.display())).spawn();
         } else {

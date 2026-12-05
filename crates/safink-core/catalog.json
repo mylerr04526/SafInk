@@ -1,6 +1,6 @@
 {
  "version": 2,
- "sdcpp_tag": "master-1063-3d315c4",
+ "sdcpp_tag": "master-1198-c7e2aaa",
  "models": [
   {
    "id": "lama-manga",
@@ -73,7 +73,7 @@
   },
   {
    "id": "tool-sdcpp-vulkan",
-   "name": "sd.cpp master-1063-3d315c4 Vulkan",
+   "name": "sd.cpp master-1198-c7e2aaa Vulkan",
    "backend": "tool",
    "kind": "runtime",
    "variant": "vulkan",
@@ -83,20 +83,20 @@
    "license_url": "https://github.com/leejet/stable-diffusion.cpp",
    "files": [
     {
-     "name": "sd-master-3d315c4-bin-win-vulkan-x64.zip",
+     "name": "sd-master-c7e2aaa-bin-win-vulkan-x64.zip",
      "role": "archive",
-     "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1063-3d315c4/sd-master-3d315c4-bin-win-vulkan-x64.zip",
-     "sha256": "c26c8b5c63c2d913b55ebf0d34f7569c1e83292db6593cb391cb306987c2b678",
-     "size": 29947836,
+     "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1198-c7e2aaa/sd-master-c7e2aaa-bin-win-vulkan-x64.zip",
+     "sha256": "8b31f34fa08a62908a6fc533cbb490cf32d44baf63d07ec40baabce373d4285d",
+     "size": 32495124,
      "only": "",
      "os": "windows"
     },
     {
-     "name": "sd-master-3d315c4-bin-Linux-Ubuntu-26.04-x86_64-vulkan.zip",
+     "name": "sd-master-c7e2aaa-bin-Linux-Ubuntu-26.04-x86_64-vulkan.zip",
      "role": "archive",
-     "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1063-3d315c4/sd-master-3d315c4-bin-Linux-Ubuntu-26.04-x86_64-vulkan.zip",
-     "sha256": "7ccebce61ab451958b54f5054ad9ac7ffaa17fa63fd4296ee354b5e5b55cd600",
-     "size": 41797819,
+     "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1198-c7e2aaa/sd-master-c7e2aaa-bin-Linux-Ubuntu-26.04-x86_64-vulkan.zip",
+     "sha256": "e509ca6a7ec4afb9ded124f5a1e9fe150cbdea1c145cfeefa9520d496e699bb3",
+     "size": 50832418,
      "only": "",
      "os": "linux"
     }
@@ -104,7 +104,7 @@
   },
   {
    "id": "tool-sdcpp-cuda12",
-   "name": "sd.cpp master-1063-3d315c4 CUDA 12",
+   "name": "sd.cpp master-1198-c7e2aaa CUDA 12",
    "backend": "tool",
    "kind": "runtime",
    "variant": "cuda12",
@@ -114,18 +114,18 @@
    "license_url": "https://github.com/leejet/stable-diffusion.cpp",
    "files": [
     {
-     "name": "sd-master-3d315c4-bin-win-cuda12-x64.zip",
+     "name": "sd-master-c7e2aaa-bin-win-cuda12-x64.zip",
      "role": "archive",
-     "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1063-3d315c4/sd-master-3d315c4-bin-win-cuda12-x64.zip",
-     "sha256": "8bf0ea1bf67658342b289222c36bd9fb78fa4329044a42538e60fdeb3a3e4883",
-     "size": 366924965,
+     "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1198-c7e2aaa/sd-master-c7e2aaa-bin-win-cuda12-x64.zip",
+     "sha256": "2bb17434d10609fc5272cf78eacad2387ff1ecdf72248774bbe23026560043ff",
+     "size": 429629026,
      "only": "",
      "os": "windows"
     },
     {
      "name": "cudart-sd-bin-win-cu12-x64.zip",
      "role": "archive",
-     "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1063-3d315c4/cudart-sd-bin-win-cu12-x64.zip",
+     "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1198-c7e2aaa/cudart-sd-bin-win-cu12-x64.zip",
      "sha256": "fe20366827d357c00797eebb58244dddab7fd9a348d70090c3871004c320f38d",
      "size": 563452046,
      "only": "",
@@ -135,7 +135,7 @@
   },
   {
    "id": "tool-sdcpp-cpu",
-   "name": "sd.cpp master-1063-3d315c4 CPU",
+   "name": "sd.cpp master-1198-c7e2aaa CPU",
    "backend": "tool",
    "kind": "runtime",
    "variant": "cpu",
@@ -145,20 +145,20 @@
    "license_url": "https://github.com/leejet/stable-diffusion.cpp",
    "files": [
     {
-     "name": "sd-master-3d315c4-bin-win-cpu-x64.zip",
+     "name": "sd-master-c7e2aaa-bin-win-cpu-x64.zip",
      "role": "archive",
-     "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1063-3d315c4/sd-master-3d315c4-bin-win-cpu-x64.zip",
-     "sha256": "70756796076372b831ef2a4e27673e86b4aa33db1df8aa8e2ec955424fb805c8",
-     "size": 18172997,
+     "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1198-c7e2aaa/sd-master-c7e2aaa-bin-win-cpu-x64.zip",
+     "sha256": "19f0ae6782358065356c23eab80b97a34f8d48f81d76eee8033134d0ecccc69c",
+     "size": 20469664,
      "only": "",
      "os": "windows"
     },
     {
-     "name": "sd-master-3d315c4-bin-Linux-Ubuntu-26.04-x86_64.zip",
+     "name": "sd-master-c7e2aaa-bin-Linux-Ubuntu-26.04-x86_64.zip",
      "role": "archive",
-     "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1063-3d315c4/sd-master-3d315c4-bin-Linux-Ubuntu-26.04-x86_64.zip",
-     "sha256": "2681aee041acee12d3bf401ca71c6cf5ce2e54826d07d42eaab7b54936923f3d",
-     "size": 28920718,
+     "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1198-c7e2aaa/sd-master-c7e2aaa-bin-Linux-Ubuntu-26.04-x86_64.zip",
+     "sha256": "59bf291e9cbae8eacf288db777089c81f9b0f79c760905264dd36ccd650a7273",
+     "size": 37620604,
      "only": "",
      "os": "linux"
     }
@@ -200,6 +200,7 @@
     "cache_mode": "dbcache",
     "cache_threshold": 0.08,
     "cache_warmup": 1,
+    "sage_attn": true,
     "multiple": 16,
     "prompt": "Erase only the lettering and sound effect characters. Do not remove or alter any other lines or marks in the artwork."
    },

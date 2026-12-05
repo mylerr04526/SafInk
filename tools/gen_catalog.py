@@ -64,7 +64,7 @@ add(id="lama-big", name="LaMa Genel", backend="lama", kind="inpaint", adapter="l
 
 # ---- sd.cpp çalışma ortamları (kullanıcıdan gizli; donanıma göre otomatik) ----
 # Sabit sürüm: test edilen derleme Güncellemek için etiketi değiştirip yeniden test edin.
-SDCPP_TAG = "master-1063-3d315c4"
+SDCPP_TAG = "master-1198-c7e2aaa"
 rel = get("https://api.github.com/repos/leejet/stable-diffusion.cpp/releases/tags/" + SDCPP_TAG)
 tag = rel["tag_name"]
 
@@ -98,7 +98,9 @@ add(id="sdcpp-flux2-klein-4b", name="FLUX.2 Klein 4B", backend="sdcpp", kind="re
     license="Apache-2.0", license_url="https://huggingface.co/unsloth/FLUX.2-klein-4B-GGUF", min_vram_gb=6, min_ram_gb=16,
     params={"steps": 4, "cfg": 1.0, "guidance": 1.0, "sampler": "euler", "offload": True, "vae_tile": 512, "quant": "GGUF Q4_K_M",
             # ölçüm (RTX 4060 Ti, 15 bölge): -%17 (sd.cpp 1063) / -%23 (1198); warmup=1 şart (varsayılan 8 > 4 adım, aksi halde önbellek hiç açılmaz)
-            "cache_mode": "dbcache", "cache_threshold": 0.08, "cache_warmup": 1, **PAGE},
+            "cache_mode": "dbcache", "cache_threshold": 0.08, "cache_warmup": 1,
+            # sage attention yalnızca CUDA derlemesinde (sd.cpp >= 1198): ek ~%8-15 hız, görüntü eşdeğer; false yapınca kapanır
+            "sage_attn": True, **PAGE},
     files=[hf_file("unsloth/FLUX.2-klein-4B-GGUF", "flux-2-klein-4b-Q4_K_M.gguf", "diffusion"),
            hf_file("unsloth/Qwen3-4B-GGUF", "Qwen3-4B-UD-Q4_K_XL.gguf", "llm"),
            hf_file("Comfy-Org/flux2-dev", "split_files/vae/flux2-vae.safetensors", "vae")])
