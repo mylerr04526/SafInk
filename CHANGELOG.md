@@ -5,6 +5,12 @@ Yeni bir sürüm çıkmadan önce "Yayınlanmadı" bölümündekiler o sürümü
 
 ## [Yayınlanmadı]
 
+## [0.7.1] - 2026-12-06
+
+- FLUX.2 Klein 4B (sd.cpp) NVIDIA kartlarda bölge başına ~%10 daha hızlı: sage attention açıldı (görüntü farkı yok). Mevcut kurulumlar yeniden indirme yapmadan hızlanır; yeni kurulumlar stable-diffusion.cpp'nin daha yeni sürümünü (master-1198) alır.
+
+*English:* FLUX.2 Klein 4B (sd.cpp) is ~10% faster per region on NVIDIA cards with sage attention (no visible change). Existing installs speed up without re-downloading; new installs get the newer stable-diffusion.cpp (master-1198).
+
 ## [0.7.0] - 2026-12-06
 
 - Temizlik artık izleniyor: her yazı bölgesi bitince tuvalde daksil şeridiyle siliniyor, sıradaki bölgeler kırmızı çerçeveyle bekliyor, sayfa bitince TEMİZ mührü vuruyor.
