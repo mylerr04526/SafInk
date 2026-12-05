@@ -117,6 +117,13 @@ pub fn thumbnail(paths: &AppPaths, page: &crate::db::Page) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+/// Temizlenmiş sayfanın küçük resmi (kontakt baskı için; önbelleksiz, sayfa yeniden temizlenince değişir).
+pub fn clean_thumbnail(paths: &AppPaths, page: &crate::db::Page) -> Result<Vec<u8>> {
+    let img = imgio::load_rgb(&paths.cleaned_file(page.id))?;
+    let t = DynamicImage::ImageRgb8(img).thumbnail(320, 440).to_rgb8();
+    imgio::encode_jpeg(&t, 85)
+}
+
 /// Düzenleme kareleri: [u32 tx][u32 ty][TILE*TILE bayt] kayıtları (LE).
 pub fn save_edit_tiles(paths: &AppPaths, page: &crate::db::Page, body: &[u8]) -> Result<()> {
     let (w, h) = (page.width as u32, page.height as u32);

@@ -24,6 +24,10 @@ pub enum Event {
     Download(Progress),
     EnvLog { line: String },
     Import { done: usize, total: usize },
+    /// Canlı temizlik: sayfada işlenecek kutular (işlem sırasıyla, [x, y, w, h]).
+    RegionPlan { page_id: i64, boxes: Vec<[u32; 4]> },
+    /// Canlı temizlik: bir bölge bitti; `rect` dikdörtgeninin temiz hâli PNG (data URL).
+    Region { page_id: i64, index: usize, total: usize, rect: [u32; 4], png: String },
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -365,6 +369,21 @@ impl Engine {
         let (mw, mh) = (img.width(), img.height());
         let mask = if mask.dimensions() != (mw, mh) { image::imageops::resize(&mask, mw, mh, image::imageops::FilterType::Nearest) } else { mask };
         let m = maskops::dilate(&mask, params.dilation);
+        // canlı temizlik: kutular ve biten her bölgenin temiz hâli arayüze gider (yazı gözün önünde silinir)
+        let total = std::cell::Cell::new(0usize);
+        let live = |l: crate::pipeline::Live| match l {
+            crate::pipeline::Live::Plan(boxes) => {
+                total.set(boxes.len());
+                self.emit(Event::RegionPlan { page_id: pid, boxes });
+            }
+            crate::pipeline::Live::Region { index, rect, patch } => {
+                if let Ok(png) = imgio::encode_png_fast(patch) {
+                    use base64::Engine as _;
+                    let png = format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png));
+                    self.emit(Event::Region { page_id: pid, index, total: total.get(), rect, png });
+                }
+            }
+        };
         let out = if params.flat_fill {
             // sunucunun yazı sınıflandırması (maskle aynı önbellek anahtarı); yoksa halka kuralı
             let parts = std::fs::read(self.paths.flat_file(&page.sha256, page.mask_conf as f32)).ok().and_then(|b| crate::api::parse_flat_json(&b));
@@ -378,13 +397,13 @@ impl Engine {
                 if inp.is_none() {
                     *inp = Some(make()?);
                 }
-                crate::pipeline::clean_dilated(&f.work, f.remaining, params, inp.as_mut().unwrap().as_mut(), cancel, prog)?
+                crate::pipeline::clean_dilated_live(&f.work, f.remaining, params, inp.as_mut().unwrap().as_mut(), cancel, prog, Some(&live))?
             }
         } else {
             if inp.is_none() {
                 *inp = Some(make()?);
             }
-            crate::pipeline::clean_dilated(&img, m, params, inp.as_mut().unwrap().as_mut(), cancel, prog)?
+            crate::pipeline::clean_dilated_live(&img, m, params, inp.as_mut().unwrap().as_mut(), cancel, prog, Some(&live))?
         };
         imgio::save_png_atomic(&self.paths.cleaned_file(pid), &image::DynamicImage::ImageRgb8(out))?;
         self.db.set_status(pid, "cleaned", "")?;
@@ -723,9 +742,14 @@ impl Engine {
         steps.push(spec.clone());
         let me = self.clone();
         let token = self.settings.read().hf_token.clone();
+        crate::applog::header(&self.paths, &format!("kurulum: {}", spec.id));
         tokio::spawn(async move {
             let r = me.run_install_chain(&spec.id, steps, &token, &cancel).await;
             me.dl_cancel.lock().remove(&spec.id);
+            match &r {
+                Ok(()) => crate::applog::line(&me.paths, "kurulum tamam"),
+                Err(e) => crate::applog::line(&me.paths, &format!("HATA: {e:#}")),
+            }
             if let Err(e) = r {
                 let msg = if cancel.load(Ordering::Relaxed) { crate::loc::pick("iptal edildi", "cancelled") } else { e.to_string() };
                 me.emit(Event::Download(Progress { model_id: spec.id.clone(), file: msg, file_done: 0, file_total: 0, done: 0, total: 0, stage: "error".into(), phase: String::new() }));
@@ -812,7 +836,8 @@ impl Engine {
         };
         let (paths, em, c2) = (self.paths.clone(), self.clone(), cancel.clone());
         let r = tokio::task::spawn_blocking(move || {
-            inpaint::pyworker::setup_env(&paths, &uv, "https://download.pytorch.org/whl/cu128", &move |l| em.emit(Event::EnvLog { line: l.to_string() }), &c2)
+            let lp = paths.clone();
+            inpaint::pyworker::setup_env(&paths, &uv, "https://download.pytorch.org/whl/cu128", &move |l| { crate::applog::line(&lp, l); em.emit(Event::EnvLog { line: l.to_string() }) }, &c2)
         })
         .await;
         done_flag.store(true, Ordering::Relaxed);

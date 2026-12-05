@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Download, Check, X, ChevronRight, Trash2, ExternalLink, RotateCcw } from 'lucide-svelte';
+  import { Download, Check, X, ChevronRight, Trash2, ExternalLink, RotateCcw, FileText } from 'lucide-svelte';
   import { api, fmtBytes, modelDesc, type Model } from '../lib/api';
   import { app } from '../lib/store.svelte';
   import { t, i18n } from '../lib/i18n/index.svelte';
@@ -154,7 +154,15 @@
                 </div>
               {/if}
 
-              {#if failed(m)}<div class="text-[12px] text-red mt-2 leading-4 select-text">{t('models.install_failed', { msg: dls(m)?.file ?? '' })}</div>{/if}
+              {#if failed(m)}
+                <div class="mt-2 border-[1.5px] border-red bg-red/5 px-3 py-2">
+                  <div class="text-[12px] text-red leading-4 select-text whitespace-pre-wrap mono max-h-[120px] overflow-y-auto">{t('models.install_failed', { msg: dls(m)?.file ?? '' })}</div>
+                  <div class="flex items-center gap-3 mt-2">
+                    <button class="btn btn-sm" onclick={() => api.openSetupLog()}><FileText size={13} /> {t('models.open_log')}</button>
+                    <span class="text-[11.5px] muted">{t('models.open_log_help')}</span>
+                  </div>
+                </div>
+              {/if}
 
               {#if open[m.id]}
                 <div class="mt-3 border-[1.5px] border-ink bg-paper px-3 py-2 mono text-[11px] leading-[1.7] flex items-center gap-4 flex-wrap">

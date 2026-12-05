@@ -9,6 +9,7 @@
   import Select from '../ui/Select.svelte';
   import Segmented from '../ui/Segmented.svelte';
   import Switch from '../ui/Switch.svelte';
+  import { sfx } from '../lib/sfx';
 
   let s = $state<Settings | null>(null);
   $effect(() => { if (!s && app.settings) s = structuredClone($state.snapshot(app.settings)); });
@@ -24,6 +25,7 @@
     { id: 'clean', label: t('prefs.tab_clean'), no: '01' },
     { id: 'export', label: t('prefs.tab_export'), no: '02' },
     { id: 'models', label: t('common.models'), no: '03' },
+    { id: 'ui', label: t('prefs.tab_ui'), no: '04' },
   ]);
   async function save() {
     if (!s) return;
@@ -83,6 +85,11 @@
             <div class="prow">{@render row(t('prefs.feather'), t('prefs.feather_help'))}<Scrub bind:value={s.feather} min={0} max={16} unit="px" width="220px" /></div>
             <div class="prow">{@render row(t('prefs.flat_fill'))}<Switch bind:checked={s.flat_fill} /></div>
             <div class="prow">{@render row(t('prefs.low_vram'), t('prefs.low_vram_help'))}<Switch bind:checked={s.low_vram} /></div>
+          {:else if app.prefsTab === 'ui'}
+            <!-- bu bilgisayara özel, anında uygulanır (Kaydet gerekmez) -->
+            <div class="prow">{@render row(t('prefs.layout'), app.ui.layout === 'wheel' ? t('prefs.layout_wheel_help') : t('prefs.layout_classic_help'))}
+              <Segmented value={app.ui.layout} options={[{ value: 'classic', label: t('prefs.layout_classic') }, { value: 'wheel', label: t('prefs.layout_wheel') }]} onchange={(v) => { app.ui.layout = v as 'classic' | 'wheel'; app.saveUi(); }} /></div>
+            <div class="prow">{@render row(t('prefs.sound'), t('prefs.sound_help'))}<Switch checked={app.ui.sound} onchange={(v) => { app.ui.sound = v; app.saveUi(); if (v) sfx.stamp(); }} /></div>
           {:else if app.prefsTab === 'export'}
             <div class="prow">{@render row(t('prefs.out_dir'), t('prefs.out_dir_help'))}
               <div class="flex gap-2"><input class="field w-[240px] mono text-[12px]" bind:value={s.export_dir} placeholder={t('prefs.out_dir_ph')} /><button class="btn" onclick={pickDir}>{t('prefs.browse')}</button></div></div>
@@ -92,7 +99,7 @@
           {/if}
         {/if}
       </div>
-      {#if app.prefsTab !== 'models'}
+      {#if app.prefsTab !== 'models' && app.prefsTab !== 'ui'}
         <div class="h-[62px] shrink-0 border-t-[2.5px] border-ink px-6 flex items-center justify-end gap-3 bg-paper">
           {#if dirty}<span class="mono text-[11.5px] text-red mr-auto">{t('prefs.unsaved')}</span>{/if}
           <button class="btn" onclick={close}>{t('common.close')}</button>

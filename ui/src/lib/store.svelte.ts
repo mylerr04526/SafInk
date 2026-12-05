@@ -2,9 +2,10 @@ import { listen, pick } from './host';
 import { api, type Settings, type JobEvt, type Model, type Hardware, type Page, type Preset } from './api';
 import { i18n, t, type Locale } from './i18n/index.svelte';
 import { morph } from './morph';
+import { sfx } from './sfx';
 
 export type Tool = 'hand' | 'zoom' | 'brush' | 'eraser' | 'lasso';
-export type PrefsTab = 'clean' | 'export' | 'models';
+export type PrefsTab = 'clean' | 'export' | 'models' | 'ui';
 interface Toast { id: number; text: string; kind: 'info' | 'ok' | 'err'; action?: { label: string; run: () => void } }
 interface Ask { text: string; ok: string; danger: boolean; resolve: (v: boolean) => void }
 interface DlState { stage: string; done: number; total: number; file: string; phase: string }
@@ -61,6 +62,17 @@ class AppState {
   compare = $state(false); // true: sonucu göster (önce/sonra)
   split = $state(false); // true: bölünmüş önce/sonra (compare ile birlikte)
   splitAt = $state(0.5); // bölme çizgisi, sayfa genişliğinin oranı
+  /** Arayüz tercihleri (yalnızca bu bilgisayarda): sesler, düzen (klasik panel ya da mürekkep çarkı). */
+  ui = $state<{ sound: boolean; layout: 'classic' | 'wheel' }>(load('safink.ui', { sound: true, layout: 'classic' as 'classic' | 'wheel' }));
+  saveUi() { try { localStorage.setItem('safink.ui', JSON.stringify($state.snapshot(this.ui))); } catch {} sfx.enabled = this.ui.sound; }
+  /** Canlı temizlik: sayfa başına biten/toplam bölge; tuval ve kontakt baskı `liveSubs` ile olayları dinler. */
+  pageLive = $state<Record<number, { done: number; total: number }>>({});
+  liveSubs = new Set<(e: any) => void>();
+  /** Bölüm boyu temizlikte kontakt baskı görünümü açık mı (iş sürerken masaya dönülebilir). */
+  sheet = $state(false);
+  /** Mürekkep çarkı açıksa ekran konumu (yalnızca "wheel" düzeninde, tuvalde sağ tıkla). */
+  wheel = $state<{ x: number; y: number } | null>(null);
+  private jobStart = 0;
   opts = $state<Opts>(load('safink.opts', { preset_id: 'fast', model_id: 'lama-manga', confidence: 0.25, dilation: 2, feather: 4 }));
 
   // tuval köprüsü
@@ -246,6 +258,9 @@ class AppState {
     // düğmeye basılır basılmaz görünür durum: arka uç olayı beklemeden iş "çalışıyor" sayılır
     this.busy = `${mode}:${scope}`;
     this.jobActive = true;
+    this.jobStart = Date.now();
+    // bölüm boyu temizlik: kontakt baskıya geç
+    if (mode === 'clean' && ids.length > 1) this.sheet = true;
     this.job = { job_id: 0, mode, total: ids.length, fetched: 0, cleaned: 0, failed: 0, current: null, state: 'running', message: t('job.starting'), wait_secs: 0 };
     try { await api.startJob({ page_ids: ids, mode, force: scope !== 'chapter', preset: this.presetFromOpts() }); }
     catch (e) { this.jobActive = false; this.busy = null; this.job = null; this.toast(String(e), 'err'); }
@@ -306,6 +321,7 @@ class AppState {
 
   async init() {
     api.setLocale(i18n.locale).catch(() => {});
+    sfx.enabled = this.ui.sound;
     await this.reloadSettings();
     if (this.settings && !localStorage.getItem('safink.opts')) {
       const p = this.settings.presets.find((x) => x.model_id === this.settings!.model_id) ?? this.settings.presets[0];
@@ -316,8 +332,18 @@ class AppState {
     await listen<any>('safink', (ev) => {
       let e = ev.payload;
       switch (e.type) {
+        case 'region_plan':
+          this.pageLive[e.page_id] = { done: 0, total: e.boxes.length };
+          this.liveSubs.forEach((f) => f(e));
+          break;
+        case 'region':
+          this.pageLive[e.page_id] = { done: e.index + 1, total: e.total };
+          this.liveSubs.forEach((f) => f(e));
+          break;
         case 'page':
+          if (this.jobActive && this.job?.mode === 'clean' && e.status === 'cleaned' && this.pageStatus[e.page_id]?.status !== 'cleaned') sfx.stamp();
           this.pageStatus[e.page_id] = { status: e.status, error: e.error, rev: e.rev };
+          this.liveSubs.forEach((f) => f(e));
           if (this.jobActive) {
             // sayfa hazır olur olmaz liste (maske sayısı, küçük resim) ve açık sayfanın maske/sonuç görüntüsü tazelenir
             this.reloadPages();
@@ -330,6 +356,8 @@ class AppState {
           this.job = e;
           this.jobActive = e.state === 'running' || e.state === 'paused';
           if (!this.jobActive) {
+            if (e.state === 'done' && e.mode === 'clean' && (e.total > 1 || Date.now() - this.jobStart > 20000)) sfx.bell();
+            this.pageLive = {};
             this.busy = null;
             this.tick++;
             this.reloadPages();

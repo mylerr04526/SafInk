@@ -5,6 +5,7 @@
   import { tile as fetchTile } from '../lib/host';
   import { app } from '../lib/store.svelte';
   import { t as i18 } from '../lib/i18n/index.svelte';
+  import Stamp from '../ui/Stamp.svelte';
 
   const TILE = 1024;
   const MAXUNDO = 40;
@@ -76,7 +77,7 @@
     const my = ++token;
     ready = false; undo = []; redo = []; app.canUndo = app.canRedo = false; dirty.clear();
     clearTiles();
-    cur = p; cleanVer = 0; app.compare = false;
+    cur = p; cleanVer = 0; app.compare = false; liveClear();
     nx = Math.ceil(p.width / TILE); ny = Math.ceil(p.height / TILE);
     checker = new TilingSprite({ texture: makeChecker(), width: p.width, height: p.height });
     baseC.addChildAt(checker, 0);
@@ -158,6 +159,82 @@
       c.getContext('2d')!.drawImage(src, 0, 0, c.width, c.height);
       return { url: c.toDataURL('image/webp', 0.9), w: host.clientWidth, h: host.clientHeight };
     } catch { return null; }
+  }
+
+  // ---------- canlı temizlik ----------
+  // Arka uç her bölge bitince o dikdörtgenin temiz hâlini gönderir: tuvalde daksil şeridi gibi soldan sağa silinir.
+  // Sıradaki bölgeler kesik kırmızı çerçeveyle bekler; işlenen çerçeve yürür. Sayfa bitince mühür vurur.
+  let liveC: Container, liveQ: Graphics;
+  let livePlan: number[][] = [], liveDone = new Set<number>(), livePage = -1, liveFade: any = null;
+  let pageStamp = $state<{ x: number; y: number; k: number } | null>(null);
+  function liveClear() {
+    if (!liveC) return;
+    for (const c of liveC.removeChildren()) c.destroy({ children: true, texture: true } as any);
+    livePlan = []; liveDone.clear(); livePage = -1; liveQ?.clear();
+  }
+  function dashRect(g: Graphics, x: number, y: number, w: number, h: number, dash: number, gap: number, off: number) {
+    const seg = (x0: number, y0: number, x1: number, y1: number) => {
+      const len = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / len, uy = (y1 - y0) / len;
+      for (let d = -((off % (dash + gap)) + dash + gap); d < len; d += dash + gap) {
+        const a = Math.max(0, d), b = Math.min(len, d + dash);
+        if (b > a) g.moveTo(x0 + ux * a, y0 + uy * a).lineTo(x0 + ux * b, y0 + uy * b);
+      }
+    };
+    seg(x, y, x + w, y); seg(x + w, y, x + w, y + h); seg(x + w, y + h, x, y + h); seg(x, y + h, x, y);
+  }
+  function drawQueue() {
+    if (!liveQ) return;
+    liveQ.clear();
+    if (!livePlan.length || !cur || livePage !== cur.id) return;
+    const s = world.scale.x, pad = 5 / s, now = performance.now();
+    let next = 0; while (liveDone.has(next)) next++;
+    livePlan.forEach((b, i) => {
+      if (liveDone.has(i)) return;
+      const on = i === next;
+      dashRect(liveQ, b[0] - pad, b[1] - pad, b[2] + pad * 2, b[3] + pad * 2, (on ? 9 : 5) / s, (on ? 6 : 5) / s, on ? (now / 28) / s : 0);
+      liveQ.stroke({ width: (on ? 2.5 : 1.25) / s, color: 0xe1341e, alpha: on ? 0.65 + 0.35 * Math.sin(now / 170) : 0.45 });
+    });
+  }
+  async function livePatch(e: any) {
+    const img = new Image(); img.src = e.png;
+    try { await img.decode(); } catch { return; }
+    if (!cur || cur.id !== e.page_id || !liveC) return;
+    const [x, y, w, h] = e.rect;
+    const box = livePlan[e.index] ?? e.rect;
+    const sp = new Sprite(Texture.from(img)); sp.position.set(x, y);
+    const m = new Graphics(), head = new Graphics();
+    sp.mask = m; liveC.addChild(sp, m, head);
+    const t0 = performance.now(), D = 460;
+    const step = () => {
+      if (sp.destroyed) return;
+      const k = Math.min(1, (performance.now() - t0) / D), ease = 1 - Math.pow(1 - k, 3), fx = x + w * ease, s = world.scale.x;
+      m.clear().rect(x, y, Math.max(0.01, w * ease), h).fill(0xffffff);
+      head.clear();
+      if (k < 1 && fx >= box[0] - 8 / s && fx <= box[0] + box[2] + 8 / s) {
+        // daksil şeridinin ucu: kâğıt beyazı bant + ince mürekkep kenar
+        head.rect(fx - 4 / s, box[1] - 6 / s, 8 / s, box[3] + 12 / s).fill({ color: 0xfbf9f4, alpha: 0.95 });
+        head.rect(fx + 4 / s, box[1] - 6 / s, 1.5 / s, box[3] + 12 / s).fill({ color: 0x121212, alpha: 0.5 });
+      }
+      if (k < 1) requestAnimationFrame(step);
+      else head.destroy();
+    };
+    step();
+  }
+  function onLive(e: any) {
+    if (!cur || e.page_id !== cur.id) return;
+    if (e.type === 'region_plan') {
+      clearTimeout(liveFade); liveClear(); livePage = cur.id; livePlan = e.boxes;
+    } else if (e.type === 'region') {
+      if (livePage !== cur.id) { liveClear(); livePage = cur.id; }
+      liveDone.add(e.index); livePatch(e);
+    } else if (e.type === 'page' && e.status === 'cleaned' && app.jobActive && app.job?.mode === 'clean') {
+      livePlan = []; liveQ?.clear();
+      const sc = world.scale.x, W = host.clientWidth;
+      pageStamp = { x: Math.min(W - 110, world.x + cur.width * sc - 100), y: Math.max(12, world.y + 14), k: Date.now() };
+      setTimeout(() => (pageStamp = null), 2400);
+      // sonuç katmanı tazelenince canlı parçalar kalkar (aynı pikseller altta)
+      clearTimeout(liveFade); liveFade = setTimeout(liveClear, 1800);
+    }
   }
 
   // ---------- görünüm ----------
@@ -506,6 +583,7 @@
     if (!ready) return;
     host.setPointerCapture(e.pointerId);
     const [sx, sy] = local(e);
+    rightAt = e.button === 2 ? [e.clientX, e.clientY] : null;
     if (e.button === 1 || e.button === 2 || space || (e.button === 0 && app.tool === 'hand')) { panning = { x: sx, y: sy, wx: world.x, wy: world.y }; return; }
     if (e.button !== 0) return;
     const [ix, iy] = toImg(sx, sy);
@@ -527,7 +605,14 @@
     if (stroke) strokeTo(ix, iy);
     drawRing(sx, sy);
   }
+  let rightAt: [number, number] | null = null;
   function onUp(e: PointerEvent) {
+    // mürekkep çarkı düzeni: sürüklemeden bırakılan sağ tık çarkı açar (sağ sürükleme yine kaydırır)
+    if (rightAt && e.button === 2 && app.ui.layout === 'wheel' && Math.hypot(e.clientX - rightAt[0], e.clientY - rightAt[1]) < 5) {
+      if (panning) { world.position.set(panning.wx, panning.wy); afterTransform(); }
+      app.wheel = { x: e.clientX, y: e.clientY };
+    }
+    rightAt = null;
     panning = null;
     if (lasso) { const l = lasso; lasso = null; fillLasso(l, (app.lassoMode === 'add') !== e.altKey ? 1 : 2); }
     endStroke(); ring.clear();
@@ -566,7 +651,10 @@
     host.appendChild(px.canvas);
     world = new Container(); baseC = new Container(); resC = new Container(); overC = new Container(); dilC = new Container(); dilC.visible = false;
     maskR = new Graphics(); maskO = new Graphics();
-    world.addChild(baseC, resC, overC, dilC, maskR, maskO);
+    liveC = new Container(); liveQ = new Graphics();
+    world.addChild(baseC, resC, overC, dilC, maskR, maskO, liveC, liveQ);
+    px.ticker.add(() => { if (livePlan.length) drawQueue(); });
+    app.liveSubs.add(onLive);
     frame = new Graphics();
     px.stage.addChild(frame, world);
     ring = new Graphics(); px.stage.addChild(ring);
@@ -581,7 +669,7 @@
     window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp);
     window.removeEventListener('blur', onWindowBlur); document.documentElement.removeEventListener('mouseleave', onDocLeave);
     clearTimeout(dilTimer);
-    token++; clearTiles(); app.cv = null;
+    token++; clearTiles(); app.cv = null; app.liveSubs.delete(onLive); clearTimeout(liveFade);
     try { px?.destroy(true, { children: true, texture: true }); } catch {}
   });
 </script>
@@ -612,6 +700,9 @@
     </div>
     <span class="absolute z-10 tag tag-ink pointer-events-none" style="left:{Math.max(8, divX - 62)}px; top:{divTop + 8}px">{i18('canvas.before')}</span>
     <span class="absolute z-10 tag bg-sheet pointer-events-none" style="left:{divX + 8}px; top:{divTop + 8}px">{i18('canvas.after')}</span>
+  {/if}
+  {#if pageStamp}
+    {#key pageStamp.k}<span class="absolute z-20 pointer-events-none" style="left:{pageStamp.x}px; top:{pageStamp.y}px"><Stamp size={88} /></span>{/key}
   {/if}
   {#if app.page && !ready}<div class="absolute inset-0 grid place-items-center pointer-events-none"><span class="mono font-semibold bg-sheet border-[1.5px] border-ink px-2 py-1">{i18('canvas.loading')}</span></div>{/if}
   {#if !app.page && app.project}<div class="absolute inset-0 grid place-items-center pointer-events-none"><span class="bg-sheet border-[1.5px] border-ink px-3 py-2 font-medium">{i18('canvas.empty')}</span></div>{/if}

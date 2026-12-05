@@ -26,6 +26,7 @@ impl AppPaths {
     pub fn models(&self) -> PathBuf { self.root.join("models") }
     pub fn tools(&self) -> PathBuf { self.root.join("tools") }
     pub fn work(&self) -> PathBuf { self.root.join("work") }
+    pub fn logs(&self) -> PathBuf { self.root.join("logs") }
     pub fn python_env(&self) -> PathBuf { self.root.join("tools").join("pyenv") }
     pub fn mask_file(&self, sha: &str, conf: f32) -> PathBuf {
         self.masks().join(format!("{}_c{:03}.png", sha, (conf * 100.0).round() as i32))

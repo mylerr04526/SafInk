@@ -99,6 +99,22 @@ async fn export_pages(eng: Eng<'_>, page_ids: Vec<i64>, out_dir: Option<String>)
     .map_err(e2s)?
     .map_err(e2s)
 }
+/// Kurulum günlüğünü (logs/setup.log) dosya yöneticisinde seçili gösterir; dosya yoksa günlük klasörünü açar.
+#[tauri::command]
+fn open_setup_log(eng: Eng) {
+    let p = safink_core::applog::setup_log(&eng.paths);
+    let _ = std::fs::create_dir_all(eng.paths.logs());
+    #[cfg(windows)]
+    {
+        if p.exists() {
+            let _ = std::process::Command::new("explorer").arg(format!("/select,{}", p.display())).spawn();
+        } else {
+            let _ = std::process::Command::new("explorer").arg(eng.paths.logs()).spawn();
+        }
+    }
+    #[cfg(not(windows))]
+    reveal_path(eng.paths.logs().to_string_lossy().to_string());
+}
 #[tauri::command]
 fn reveal_path(path: String) {
     #[cfg(windows)]
@@ -168,6 +184,10 @@ fn handle_protocol(eng: Arc<Engine>, path: &str) -> tauri::http::Response<Vec<u8
             let page = eng.db.page(pid.trim_end_matches(".jpg").parse()?)?.ok_or_else(|| anyhow::anyhow!("sayfa yok"))?;
             Ok((safink_core::tiles::thumbnail(&eng.paths, &page)?, "image/jpeg"))
         }
+        ["cthumb", pid] => {
+            let page = eng.db.page(pid.trim_end_matches(".jpg").parse()?)?.ok_or_else(|| anyhow::anyhow!("sayfa yok"))?;
+            Ok((safink_core::tiles::clean_thumbnail(&eng.paths, &page)?, "image/jpeg"))
+        }
         _ => Err(anyhow::anyhow!("bilinmeyen yol")),
     })();
     match res {
@@ -200,7 +220,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_settings, save_settings, list_manga, create_manga, delete_manga, list_chapters, delete_chapter,
             rename_chapter, list_pages, get_page, reorder_pages, set_locale, delete_page, import_folder, add_to_chapter, quick_new, start_job, cancel_job, pause_job,
-            job_running, export_pages, reveal_path, save_edit, reset_edits, list_models, hardware, install_model, cancel_install, remove_model
+            job_running, export_pages, reveal_path,
+            open_setup_log, save_edit, reset_edits, list_models, hardware, install_model, cancel_install, remove_model
         ])
         .build(tauri::generate_context!())
         .expect("SafInk failed to start")

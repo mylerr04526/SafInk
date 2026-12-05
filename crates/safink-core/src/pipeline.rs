@@ -448,20 +448,43 @@ pub fn plan_tiles(mask: &GrayImage, spec: &TileSpec) -> (Vec<u32>, Vec<Tile>) {
 pub fn clean_dilated(
     img: &RgbImage,
     m: GrayImage,
-    _p: &CleanParams,
+    p: &CleanParams,
     inp: &mut dyn Inpainter,
     cancel: &AtomicBool,
     progress: &dyn Fn(usize, usize),
 ) -> Result<RgbImage> {
+    clean_dilated_live(img, m, p, inp, cancel, progress, None)
+}
+
+/// Canlı ilerleme (arayüzde yazının gözün önünde silinmesi için): önce işlenecek bütün kutular işlem sırasıyla, sonra her
+/// bölge/karo bitince sayfaya yazılan dikdörtgen ve o dikdörtgenin temiz hâli. Dikdörtgenler sayfa koordinatında [x, y, w, h].
+pub enum Live<'a> {
+    Plan(Vec<[u32; 4]>),
+    Region { index: usize, rect: [u32; 4], patch: &'a RgbImage },
+}
+
+/// `clean_dilated` + canlı ilerleme (`live`).
+pub fn clean_dilated_live(
+    img: &RgbImage,
+    m: GrayImage,
+    _p: &CleanParams,
+    inp: &mut dyn Inpainter,
+    cancel: &AtomicBool,
+    progress: &dyn Fn(usize, usize),
+    live: Option<&dyn Fn(Live)>,
+) -> Result<RgbImage> {
     let spec = inp.tile_spec();
     if spec.mt_regions {
-        return clean_regions_mt(img, m, inp, cancel, progress);
+        return clean_regions_mt_inner(img, m, inp, cancel, progress, None, live);
     }
     let (iw, _ih) = img.dimensions();
     let (labels, tiles) = plan_tiles(&m, &spec);
     let mut work = img.clone();
     let mut pending = m;
     let total = tiles.len();
+    if let Some(f) = live {
+        f(Live::Plan(tiles.iter().map(|t| [t.core[0], t.core[1], t.core[2] - t.core[0], t.core[3] - t.core[1]]).collect()));
+    }
     progress(0, total);
     for (i, t) in tiles.iter().enumerate() {
         if cancel.load(Ordering::Relaxed) {
@@ -503,6 +526,10 @@ pub fn clean_dilated(
                 }
             }
         }
+        if let Some(f) = live {
+            let patch = image::imageops::crop_imm(&work, cx0, cy0, cw, ch).to_image();
+            f(Live::Region { index: i, rect: [cx0, cy0, cw, ch], patch: &patch });
+        }
         progress(i + 1, total);
     }
     Ok(work)
@@ -516,7 +543,7 @@ pub static ALIGN_FIRED: std::sync::atomic::AtomicUsize = std::sync::atomic::Atom
 /// ~1 MP'de işler (ölçekleme `Inpainter::inpaint` içinde); sonra `align_to` (güvenlik ağı), `_match_luminance`, bileşen kutusuna kırpılmış
 /// sert maskeyle yapıştırma ve glif kompoziti. Bileşen maskesi dışındaki hiçbir piksel değişmez.
 pub fn clean_regions_mt(img: &RgbImage, m: GrayImage, inp: &mut dyn Inpainter, cancel: &AtomicBool, progress: &dyn Fn(usize, usize)) -> Result<RgbImage> {
-    clean_regions_mt_dbg(img, m, inp, cancel, progress, None)
+    clean_regions_mt_inner(img, m, inp, cancel, progress, None, None)
 }
 
 /// Tanı: bir bölgenin her işleme adımındaki kırpıntı boyutlu görüntüleri (`clean_regions_mt_dbg`).
@@ -544,7 +571,19 @@ pub fn clean_regions_mt_dbg(
     inp: &mut dyn Inpainter,
     cancel: &AtomicBool,
     progress: &dyn Fn(usize, usize),
+    dbg: Option<&mut dyn FnMut(RegionDebug)>,
+) -> Result<RgbImage> {
+    clean_regions_mt_inner(img, m, inp, cancel, progress, dbg, None)
+}
+
+fn clean_regions_mt_inner(
+    img: &RgbImage,
+    m: GrayImage,
+    inp: &mut dyn Inpainter,
+    cancel: &AtomicBool,
+    progress: &dyn Fn(usize, usize),
     mut dbg: Option<&mut dyn FnMut(RegionDebug)>,
+    live: Option<&dyn Fn(Live)>,
 ) -> Result<RgbImage> {
     let (iw, ih) = img.dimensions();
     let (labels, spans) = label_components(&m);
@@ -567,6 +606,9 @@ pub fn clean_regions_mt_dbg(
     let radius = postproc::glyph_radius(iw, ih);
     let mult = inp.tile_spec().multiple;
     let mut work = img.clone();
+    if let Some(f) = live {
+        f(Live::Plan(order.iter().map(|&l| [bb[l][0], bb[l][1], bb[l][2] - bb[l][0] + 1, bb[l][3] - bb[l][1] + 1]).collect()));
+    }
     progress(0, order.len());
     for (k, &l) in order.iter().enumerate() {
         if cancel.load(Ordering::Relaxed) {
@@ -607,6 +649,10 @@ pub fn clean_regions_mt_dbg(
                         work.put_pixel(plan.x + x, plan.y + y, *patch.get_pixel(x, y));
                     }
                 }
+            }
+            if let Some(f) = live {
+                let cur = image::imageops::crop_imm(&work, plan.x, plan.y, cw, ch).to_image();
+                f(Live::Region { index: k, rect: [plan.x, plan.y, cw, ch], patch: &cur });
             }
             if let Some(f) = dbg.as_mut() {
                 let own_img = GrayImage::from_fn(cw, ch, |x, y| image::Luma([if own[(y * cw + x) as usize] { 255 } else { 0 }]));
@@ -1064,6 +1110,46 @@ mod tests {
         // yazı gitti
         assert!(out.get_pixel(130, 95)[0] > 150);
         assert!(out.get_pixel(320, 255)[0] > 150);
+        }
+    }
+
+    /// Canlı ilerleme: önce bütün kutular, sonra bölge başına bir parça; her parça son çıktının o dikdörtgeniyle aynı
+    /// (arayüzde parçaları üst üste çizmek sonucu birebir verir). Bölge yolu ve LaMa karo yolu.
+    #[test]
+    fn live_events_plan_then_one_patch_per_region_matching_output() {
+        struct MtMock;
+        impl Inpainter for MtMock {
+            fn label(&self) -> String { "mt".into() }
+            fn tile_spec(&self) -> TileSpec { TileSpec::redraw(16) }
+            fn inpaint(&mut self, img: &RgbImage, _m: &GrayImage, _c: &Ctx) -> Result<RgbImage> { Ok(RgbImage::from_pixel(img.width(), img.height(), Rgb([197, 197, 197]))) }
+        }
+        let img = RgbImage::from_fn(500, 400, |x, y| Rgb([200, (x % 7) as u8 * 3, (y % 5) as u8 * 4]));
+        let mut mask = GrayImage::new(500, 400);
+        rect(&mut mask, 98, 88, 162, 102);
+        rect(&mut mask, 298, 248, 342, 264);
+        for lama in [false, true] {
+            let plan = std::cell::RefCell::new(Vec::<[u32; 4]>::new());
+            let patches = std::cell::RefCell::new(Vec::<(usize, [u32; 4], RgbImage)>::new());
+            let live = |l: Live| match l {
+                Live::Plan(b) => { assert!(patches.borrow().is_empty()); *plan.borrow_mut() = b; }
+                Live::Region { index, rect, patch } => patches.borrow_mut().push((index, rect, patch.clone())),
+            };
+            let out = if lama {
+                clean_dilated_live(&img, mask.clone(), &params(0), &mut Mock::new(), &AtomicBool::new(false), &|_, _| {}, Some(&live)).unwrap()
+            } else {
+                clean_dilated_live(&img, mask.clone(), &params(0), &mut MtMock, &AtomicBool::new(false), &|_, _| {}, Some(&live)).unwrap()
+            };
+            let (plan, patches) = (plan.into_inner(), patches.into_inner());
+            assert!(!plan.is_empty());
+            assert_eq!(patches.len(), plan.len(), "lama={lama}");
+            assert!(patches.iter().enumerate().all(|(k, p)| p.0 == k));
+            // parçalar sırayla üst üste çizilince son çıktı elde edilir
+            let mut canvas = img.clone();
+            for (_, [x, y, w, h], p) in &patches {
+                assert_eq!(p.dimensions(), (*w, *h));
+                image::imageops::replace(&mut canvas, p, *x as i64, *y as i64);
+            }
+            assert_eq!(canvas.as_raw(), out.as_raw(), "lama={lama}");
         }
     }
 }

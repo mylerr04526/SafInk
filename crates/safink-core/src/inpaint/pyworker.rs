@@ -96,13 +96,39 @@ pub async fn ensure_uv(client: &reqwest::Client, paths: &AppPaths, cancel: &Atom
 }
 
 fn run_logged(cmd: &mut Command, log: &(dyn Fn(&str) + Send + Sync), cancel: &AtomicBool) -> Result<()> {
+    // Python çıktısı UTF-8 olsun (Türkçe Windows'ta yerel kod sayfası yerine)
+    cmd.env("PYTHONIOENCODING", "utf-8").env("PYTHONUTF8", "1");
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).stdin(Stdio::null());
-    let mut child = no_window(cmd).spawn()?;
+    let what = format!("{} {}", Path::new(cmd.get_program()).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
+        cmd.get_args().take(3).map(|a| a.to_string_lossy().to_string()).collect::<Vec<_>>().join(" "));
+    log(&format!("$ {what}"));
+    let mut child = no_window(cmd).spawn().with_context(|| format!("{what}: başlatılamadı"))?;
     let out = child.stdout.take().unwrap();
     let err = child.stderr.take().unwrap();
+    // son satırlar hata iletisine eklenir (kullanıcı yalnızca "exit code" görmesin)
+    let tail = std::sync::Mutex::new(std::collections::VecDeque::<String>::new());
+    let push = |l: String| {
+        log(&l);
+        let mut t = tail.lock().unwrap();
+        if t.len() == 12 { t.pop_front(); }
+        t.push_back(l);
+    };
+    // Satırlar bayt olarak okunur: UTF-8 olmayan bir satır okumayı DURDURMAZ (eskiden durduruyordu; boru kapanınca
+    // alt süreç sonraki yazışında ölüyordu — Python bunu "exit code: 120" olarak bildirir).
+    let pump = |r: Box<dyn std::io::Read + Send>| {
+        let mut br = BufReader::new(r);
+        let mut buf = Vec::new();
+        loop {
+            buf.clear();
+            match br.read_until(b'\n', &mut buf) {
+                Ok(0) | Err(_) => break,
+                Ok(_) => push(String::from_utf8_lossy(&buf).trim_end_matches(['\r', '\n']).to_string()),
+            }
+        }
+    };
     std::thread::scope(|s| {
-        s.spawn(|| for l in BufReader::new(out).lines().map_while(|l| l.ok()) { log(&l) });
-        s.spawn(|| for l in BufReader::new(err).lines().map_while(|l| l.ok()) { log(&l) });
+        s.spawn(|| pump(Box::new(out)));
+        s.spawn(|| pump(Box::new(err)));
         loop {
             if cancel.load(Ordering::Relaxed) {
                 let _ = child.kill();
@@ -119,7 +145,10 @@ fn run_logged(cmd: &mut Command, log: &(dyn Fn(&str) + Send + Sync), cancel: &At
         bail!(crate::loc::pick("iptal edildi", "cancelled"));
     }
     if !st.success() {
-        bail!(crate::t!("komut başarısız: {st}", "command failed: {st}"));
+        let t: Vec<String> = tail.into_inner().unwrap().into_iter().filter(|l| !l.trim().is_empty()).collect();
+        let last = t.iter().rev().take(6).rev().cloned().collect::<Vec<_>>().join("\n");
+        log(&format!("! {what}: {st}"));
+        bail!(crate::t!("komut başarısız ({}): {}\n{}", "command failed ({}): {}\n{}", what, st, last));
     }
     Ok(())
 }
@@ -214,5 +243,27 @@ impl Drop for PyWorker {
     fn drop(&mut self) {
         let _ = writeln!(self.stdin, "{{\"cmd\":\"quit\"}}");
         let _ = self.child.kill();
+    }
+}
+
+#[cfg(test)]
+mod log_tests {
+    use super::*;
+    /// UTF-8 olmayan bir satır okumayı durdurmaz; başarısız komutun hata iletisi son çıktı satırlarını taşır.
+    #[test]
+    fn run_logged_survives_non_utf8_and_reports_tail() {
+        if Command::new("python").arg("--version").output().map(|o| !o.status.success()).unwrap_or(true) {
+            eprintln!("python yok, atlandı");
+            return;
+        }
+        let lines = std::sync::Mutex::new(Vec::<String>::new());
+        let log = |l: &str| lines.lock().unwrap().push(l.to_string());
+        let ok = "import sys,time\nsys.stdout.buffer.write(bytes([254, 253]) + b' yerel kod sayfasi\\n'); sys.stdout.flush()\ntime.sleep(0.3)\nfor i in range(2000): print('satir', i)\n";
+        run_logged(Command::new("python").args(["-c", ok]), &log, &AtomicBool::new(false)).unwrap();
+        assert!(lines.lock().unwrap().iter().any(|l| l == "satir 1999"));
+        let bad = "import sys\nprint('ERROR: No matching distribution found for torch', file=sys.stderr)\nsys.exit(3)\n";
+        let e = run_logged(Command::new("python").args(["-c", bad]), &log, &AtomicBool::new(false)).unwrap_err().to_string();
+        assert!(e.contains("No matching distribution found for torch"), "{e}");
+        assert!(e.contains("python"), "{e}");
     }
 }

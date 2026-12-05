@@ -1,5 +1,6 @@
 //! SafInk çekirdeği: veritabanı, API istemcisi, maske işlemleri, inpaint arka uçları, indirme yöneticisi.
 pub mod api;
+pub mod applog;
 pub mod catalog;
 pub mod db;
 pub mod download;

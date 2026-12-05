@@ -21,6 +21,7 @@
       { sep: true },
       { label: t('file.prefs'), kbd: 'Ctrl ,', run: () => { app.prefsTab = 'clean'; app.dialog = 'prefs'; } },
       { label: t('common.models_dots'), run: () => { app.prefsTab = 'models'; app.dialog = 'prefs'; } },
+      { label: t('help.open_log'), run: () => api.openSetupLog() },
     ] },
     { id: 'edit', name: t('menu.edit'), items: [
       { label: t('edit.undo'), kbd: 'Ctrl Z', run: () => app.cv?.undo(), disabled: !app.canUndo },
@@ -157,6 +158,7 @@
             <button class="btn btn-sm flex-1" onclick={() => api.pauseJob(j.state !== 'paused')}>{#if j.state === 'paused'}<Play size={13} /> {t('job.resume')}{:else}<Pause size={13} /> {t('job.pause')}{/if}</button>
             <button class="btn btn-sm btn-danger flex-1" onclick={() => api.cancelJob()}><X size={13} /> {t('job.stop')}</button>
           </div>
+          {#if j.mode === 'clean' && j.total > 1 && !app.sheet}<button class="btn btn-sm btn-ink w-full mt-2" onclick={() => { app.sheet = true; jobsOpen = false; }}>{t('sheet.open')}</button>{/if}
         {:else}
           <div class="disp text-[18px] mb-1">{t('job.jobs')}</div>
           <div class="text-[12.5px] leading-5">{#if j && j.state === 'error'}<span class="text-red">{j.message}</span>{:else if j && j.state === 'done'}{t('job.last_done', { n: j.total })}{:else}{t('job.idle')}{/if}</div>

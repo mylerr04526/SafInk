@@ -129,11 +129,43 @@ function simInstall(id: string) {
 }
 
 let job = 0;
+// canlı temizlik benzetimi: maskenin bileşen kutuları (küçültülmüş + genişletilmiş), her biri için temiz görüntüden kırpıntı
+async function mockRegions(i: number): Promise<number[][]> {
+  const m = await bitmap(`p${i}_mask.png`); if (!m) return [];
+  const k = 4, W = Math.ceil(m.width / k), H = Math.ceil(m.height / k);
+  const c = new OffscreenCanvas(W, H), x = c.getContext('2d')!; x.drawImage(m, 0, 0, W, H);
+  const d = x.getImageData(0, 0, W, H).data, on = new Uint8Array(W * H);
+  const r = 6;
+  for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) if (d[(y * W + xx) * 4] > 100)
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const yy = y + dy, x2 = xx + dx; if (yy >= 0 && yy < H && x2 >= 0 && x2 < W) on[yy * W + x2] = 1; }
+  const seen = new Uint8Array(W * H), boxes: number[][] = [];
+  for (let p0 = 0; p0 < W * H; p0++) {
+    if (!on[p0] || seen[p0]) continue;
+    const st = [p0]; seen[p0] = 1; let x0 = W, y0 = H, x1 = 0, y1 = 0;
+    while (st.length) { const p = st.pop()!, px = p % W, py = (p / W) | 0; x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
+      for (const n of [p - 1, p + 1, p - W, p + W]) if (n >= 0 && n < W * H && on[n] && !seen[n] && Math.abs((n % W) - px) <= 1) { seen[n] = 1; st.push(n); } }
+    boxes.push([(x0 + r) * k, (y0 + r) * k, Math.max(4, (x1 - x0 - 2 * r) * k), Math.max(4, (y1 - y0 - 2 * r) * k)]);
+  }
+  boxes.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+  return boxes;
+}
+
 async function runJob(spec: any) {
   const id = ++job, total = spec.page_ids.length;
   let done = 0;
   for (const pid of spec.page_ids) {
     emit({ type: 'job', job_id: id, mode: spec.mode, total, fetched: done, cleaned: spec.mode === 'clean' ? done : 0, failed: 0, current: pid, state: 'running', message: L(`Sayfa ${pid} işleniyor`, `Processing page ${pid}`), wait_secs: 0 });
+    if (spec.mode === 'clean') {
+      const boxes = await mockRegions(pid - 1), cb = await cleanBitmap(pid - 1);
+      emit({ type: 'region_plan', page_id: pid, boxes });
+      for (let k = 0; k < boxes.length && cb; k++) {
+        await new Promise((r) => setTimeout(r, 650 + Math.random() * 500));
+        const [bx, by, bw, bh] = boxes[k], pad = 40;
+        const rx = Math.max(0, bx - pad), ry = Math.max(0, by - pad), rw = Math.min(cb.width - rx, bw + pad * 2), rh = Math.min(cb.height - ry, bh + pad * 2);
+        const c = document.createElement('canvas'); c.width = rw; c.height = rh; c.getContext('2d')!.drawImage(cb, rx, ry, rw, rh, 0, 0, rw, rh);
+        emit({ type: 'region', page_id: pid, index: k, total: boxes.length, rect: [rx, ry, rw, rh], png: c.toDataURL('image/png') });
+      }
+    }
     await new Promise((r) => setTimeout(r, 900));
     const p = pages[pid - 1];
     p.status = spec.mode === 'clean' ? 'cleaned' : 'mask_fetched'; p.rev++; p.error = '';

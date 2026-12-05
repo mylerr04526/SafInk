@@ -8,6 +8,7 @@
   import Desk from './views/Desk.svelte';
   import Inspector from './views/Inspector.svelte';
   import Home from './views/Home.svelte';
+  import InkWheel from './views/InkWheel.svelte';
   import Preferences from './views/Preferences.svelte';
   import Confirm from './ui/Confirm.svelte';
   import Help from './ui/Help.svelte';
@@ -67,7 +68,9 @@
     else if (k === 'escape') app.selected = [];
   }
   const showHome = $derived(app.dialog === 'start' || !app.project);
-  const cols = $derived(`${app.pagesOpen ? '196px ' : ''}minmax(0,1fr)${app.inspectorOpen ? ' 312px' : ''}`);
+  // mürekkep çarkı düzeninde sağ panel yok: ayarlar tuvalde sağ tıkla açılan çarkta
+  const insp = $derived(app.inspectorOpen && app.ui.layout !== 'wheel');
+  const cols = $derived(`${app.pagesOpen ? '196px ' : ''}minmax(0,1fr)${insp ? ' 312px' : ''}`);
 </script>
 
 <svelte:window onkeydown={onKey} />
@@ -77,7 +80,7 @@
   <TitleBar />
   {#if app.pagesOpen}<PagesPanel />{/if}
   <Desk />
-  {#if app.inspectorOpen}<Inspector />{/if}
+  {#if insp}<Inspector />{/if}
 </div>
 
 {#if app.importProg}
@@ -88,6 +91,7 @@
 {/if}
 
 {#if showHome}<Home />{/if}
+<InkWheel />
 {#if app.dialog === 'prefs'}<Preferences />{/if}
 {#if app.help}<Help />{/if}
 <Confirm />

@@ -1,7 +1,7 @@
 import { invoke } from './host';
 import { t, i18n } from './i18n/index.svelte';
 import type { Key } from './i18n/tr';
-export { thumbUrl } from './host';
+export { thumbUrl, cleanThumbUrl } from './host';
 
 export interface Manga { id: number; name: string; chapters: number }
 export interface Chapter { id: number; manga_id: number; name: string; path: string; quick: boolean; pages: number; cleaned: number }
@@ -51,6 +51,8 @@ export const api = {
   pauseJob: (paused: boolean) => invoke<void>('pause_job', { paused }),
   exportPages: (pageIds: number[], outDir?: string) => invoke<{ ok: number; skipped: number; dir: string }>('export_pages', { pageIds, outDir }),
   revealPath: (path: string) => invoke<void>('reveal_path', { path }),
+  /** Kurulum günlüğünü (logs/setup.log) dosya yöneticisinde gösterir: kullanıcı hatayı bu dosyayla bildirir. */
+  openSetupLog: () => invoke<void>('open_setup_log'),
   saveEdit: (pageId: number, body: Uint8Array) => invoke<void>('save_edit', body, { headers: { 'x-page-id': String(pageId) } }),
   resetEdits: (pageId: number) => invoke<void>('reset_edits', { pageId }),
   listModels: () => invoke<Model[]>('list_models'),

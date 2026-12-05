@@ -45,3 +45,5 @@ let mockThumbs: ((p: number) => string) | null = null;
 /** mock yüklenene kadar bekle (main.ts). */
 export const ready: Promise<void> = mock ? mock.then((m) => { mockThumbs = m.thumb; }) : Promise.resolve();
 export const thumbUrl = (page: number, v: number | string) => (mockThumbs ? mockThumbs(page) : `${base}/thumb/${page}?v=${v}`);
+/** Temizlenmiş sayfanın küçük resmi (mock'ta özgün küçük resim). */
+export const cleanThumbUrl = (page: number, v: number | string) => (mockThumbs ? mockThumbs(page) : `${base}/cthumb/${page}?v=${v}`);
