@@ -5,6 +5,19 @@ Yeni bir sürüm çıkmadan önce "Yayınlanmadı" bölümündekiler o sürümü
 
 ## [Yayınlanmadı]
 
+## [0.7.0] - 2026-12-06
+
+- Temizlik artık izleniyor: her yazı bölgesi bitince tuvalde daksil şeridiyle siliniyor, sıradaki bölgeler kırmızı çerçeveyle bekliyor, sayfa bitince TEMİZ mührü vuruyor.
+- Kontakt baskı: "Bölümün tamamı" çalışırken bütün sayfalar siyah bir film tabakasında görünür; işlenen sayfa canlı silinir, biten sayfaya mühür, hatalıya ret damgası iner. Kareye tıklayınca o sayfa açılır, Esc masaya döner (iş sürer).
+- Kütüphanede "Şu an masada" kartı: açık sayfa en üstte duruyor; masa karta küçülüp oradan büyüyerek geri açılıyor (Windows animasyonları açıksa). Köşedeki küçük X kalktı; aşağı kaydırınca sağ altta dönüş düğmesi çıkıyor.
+- Sesler: sayfa temizlenince mühür sesi, bölüm bitince kısa bir zil. Çok kısık; Tercihler ▸ Arayüz'den kapatılır.
+- Mürekkep çarkı (isteğe bağlı): Tercihler ▸ Arayüz ▸ Düzen. Sağ panel kalkar, tuvalde sağ tıklayınca eylemler ve ayarlar bir çarkta açılır.
+- FLUX.2 Klein 4B (sd.cpp) bölge başına ~%17 daha hızlı: adım önbelleği gerçekten açıldı (önceden ayar vardı ama hiç devreye girmiyordu). Görüntü farkı yok.
+- Model kartlarında düşük VRAM gereksinimi yazıyor (NVIDIA Klein: düşük VRAM'de ≥ 4 GB).
+- Kurulum hataları artık okunabilir: model kurulumu `logs/setup.log` dosyasına yazılıyor, hata kutusunda düşen komutun son satırları ve "Günlüğü aç" düğmesi var (Yardım menüsünde de). Türkçe Windows'ta yerel karakterli çıktı yüzünden kurulumun yarıda kalabilmesi düzeltildi.
+
+*English:* Watch cleaning happen: each text region is wiped on the canvas as it finishes, queued regions wait in red frames, a stamp lands when the page is done; contact sheet for whole-chapter runs (live page, stamps, click to open); "on the desk" card in the library with a zoom back to the page; quiet stamp and bell sounds (Preferences ▸ Interface); optional ink-wheel layout (right-click radial menu instead of the side panel); FLUX.2 Klein (sd.cpp) ~17% faster per region (step cache now actually enabled); low-VRAM requirement on model cards; readable install errors with `logs/setup.log` and an "Open log" button, plus a fix for installs dying on non-UTF-8 output.
+
 ## [0.6.2] - 2026-12-05
 
 - FLUX.2 Klein (NVIDIA) daha hızlı: sabit istem model yüklenirken bir kez işlenip metin modeli bellekten atılıyor, model ekran kartında kalıyor. RTX 4060 Ti'de bölge başına ~15 sn → ~12,5 sn; düşük VRAM kipi artık neredeyse hiç yavaşlatmıyor (VRAM ~5 GB → ~2,6 GB).
