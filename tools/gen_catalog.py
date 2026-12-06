@@ -91,6 +91,14 @@ add(id="tool-sdcpp-cpu", name=f"sd.cpp {tag} CPU", backend="tool", kind="runtime
 add(id="tool-sdnq-env", name="Python ortamı", backend="tool", kind="runtime", variant="python",
     description="uv ile yönetilen Python 3.12 + torch (CUDA) + diffusers + sdnq + spandrel.", description_en="Python 3.12 managed by uv + torch (CUDA) + diffusers + sdnq + spandrel.", license="BSD/Apache", license_url="https://github.com/Disty0/sdnq",
     files=[])
+# Balon modeli (Koharu; Apache-2.0): Python ortamında worker, düz doldurma kararında balon maskesi. Sabit commit.
+BUBBLE_REV = "68077eb09401a46e548190ff2786bd405113ea8b"
+add(id="tool-bubble-koharu", name="Balon modeli (Koharu)", backend="bubble", kind="runtime", variant="bubble",
+    description="Konuşma balonlarını bulur; düz balonlar model yerine doğrudan boyanır. Koharu'nun sayfa düzeni modeli (RF-DETR Seg 2XL).",
+    description_en="Finds speech bubbles so plain bubbles are painted directly instead of going to the model. Koharu's page layout model (RF-DETR Seg 2XL).",
+    license="Apache-2.0", license_url="https://huggingface.co/mayocream/koharu-layout-highres",
+    files=[hf_file("mayocream/koharu-layout-highres", "model.safetensors", "weights", rev=BUBBLE_REV),
+           hf_file("mayocream/koharu-layout-highres", "config.json", "config", rev=BUBBLE_REV)])
 
 # ---- Yeniden çizim (MangaTranslator'ın Klein 4B ayarları: 4 adım, guidance 1.0, euler) ----
 add(id="sdcpp-flux2-klein-4b", name="FLUX.2 Klein 4B", backend="sdcpp", kind="redraw", mode="edit", recommended=True,

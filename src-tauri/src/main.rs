@@ -216,6 +216,9 @@ fn main() {
             let eng = Engine::new(paths, Arc::new(move |e: Event| {
                 let _ = handle.emit("safink", &e);
             }))?;
+            // önceki sürümden Python ortamı kurulu olanlara balon modeli (arka planda, bir kez)
+            let e2 = eng.clone();
+            tauri::async_runtime::spawn(async move { e2.ensure_bubble_model() });
             app.manage(eng);
             Ok(())
         })

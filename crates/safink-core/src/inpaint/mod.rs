@@ -1,4 +1,5 @@
 //! Inpaint arka uçları: LaMa (NVIDIA: PyTorch worker, diğer: ONNX CPU), sd.cpp (sd-cli sidecar), SDNQ (gömülü Python).
+pub mod bubble;
 pub mod ort_lama;
 pub mod pyworker;
 pub mod sdcpp;

@@ -177,6 +177,35 @@
    "files": []
   },
   {
+   "id": "tool-bubble-koharu",
+   "name": "Balon modeli (Koharu)",
+   "backend": "bubble",
+   "kind": "runtime",
+   "variant": "bubble",
+   "description": "Konuşma balonlarını bulur; düz balonlar model yerine doğrudan boyanır. Koharu'nun sayfa düzeni modeli (RF-DETR Seg 2XL).",
+   "description_en": "Finds speech bubbles so plain bubbles are painted directly instead of going to the model. Koharu's page layout model (RF-DETR Seg 2XL).",
+   "license": "Apache-2.0",
+   "license_url": "https://huggingface.co/mayocream/koharu-layout-highres",
+   "files": [
+    {
+     "name": "model.safetensors",
+     "role": "weights",
+     "url": "https://huggingface.co/mayocream/koharu-layout-highres/resolve/68077eb09401a46e548190ff2786bd405113ea8b/model.safetensors",
+     "sha256": "03de2f77281974f5084cdd8652ace2b55dc15ac0378aed66654e62537cdda255",
+     "size": 186458372,
+     "only": ""
+    },
+    {
+     "name": "config.json",
+     "role": "config",
+     "url": "https://huggingface.co/mayocream/koharu-layout-highres/resolve/68077eb09401a46e548190ff2786bd405113ea8b/config.json",
+     "sha256": "ef4697d18fcdab4e9237e1e6890ea6e7efe4efa063f0088e3600e43fb72a7c29",
+     "size": 551,
+     "only": ""
+    }
+   ]
+  },
+  {
    "id": "sdcpp-flux2-klein-4b",
    "name": "FLUX.2 Klein 4B",
    "backend": "sdcpp",

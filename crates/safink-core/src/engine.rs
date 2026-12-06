@@ -75,6 +75,10 @@ pub struct Engine {
     dl_cancel: Mutex<HashMap<String, Arc<AtomicBool>>>,
     /// İş sürerken ayar değişti: sd.cpp sunucusu iş bitince yeniden başlatılır.
     restart_pending: AtomicBool,
+    /// Balon modeli worker'ı (Python ortamı ve model kuruluysa, ilk kullanımda yüklenir).
+    bubble: Mutex<Option<inpaint::bubble::BubbleModel>>,
+    /// Balon modeli bu oturumda yüklenemedi: her sayfada yeniden denenmez (düz doldurma halka kuralına döner).
+    bubble_failed: AtomicBool,
 }
 
 fn emit_page(e: &Engine, id: i64) {
@@ -103,10 +107,59 @@ impl Engine {
             api: Mutex::new(None),
             dl_cancel: Mutex::new(HashMap::new()),
             restart_pending: AtomicBool::new(false),
+            bubble: Mutex::new(None),
+            bubble_failed: AtomicBool::new(false),
         }))
     }
 
     pub fn emit(&self, e: Event) { (self.emit)(e) }
+
+    /// Python ortamı kurulu ama balon modeli yoksa (önceki sürümlerden gelen kurulum) arka planda bir kez indirir.
+    pub fn ensure_bubble_model(self: &Arc<Self>) {
+        let cat = self.catalog();
+        let Some(spec) = cat.get(inpaint::bubble::MODEL_ID) else { return };
+        if inpaint::pyworker::env_ready(&self.paths) && !spec.is_installed(&self.paths) {
+            if let Err(e) = self.install_model(inpaint::bubble::MODEL_ID) {
+                crate::applog::line(&self.paths, &format!("balon modeli indirilemedi: {e}"));
+            }
+        }
+    }
+
+    /// Sayfanın balon etiketleri (önbellekten ya da modelden). Model/ortam yoksa ya da hata olursa `None`: düz doldurma
+    /// halka kuralına döner.
+    fn page_bubbles(&self, page: &Page) -> Option<inpaint::bubble::Bubbles> {
+        let out = self.paths.bubble_file(&page.sha256);
+        if let Ok(b) = inpaint::bubble::load(&out) {
+            return Some(b);
+        }
+        if self.bubble_failed.load(Ordering::Relaxed) || !inpaint::pyworker::env_ready(&self.paths) {
+            return None;
+        }
+        let cat = self.catalog();
+        let spec = cat.get(inpaint::bubble::MODEL_ID)?;
+        if !spec.is_installed(&self.paths) {
+            return None;
+        }
+        let mut g = self.bubble.lock();
+        if g.is_none() {
+            match inpaint::bubble::BubbleModel::new(&self.paths, spec) {
+                Ok(m) => *g = Some(m),
+                Err(e) => {
+                    eprintln!("[balon] model yüklenemedi: {e:#}");
+                    self.bubble_failed.store(true, Ordering::Relaxed);
+                    return None;
+                }
+            }
+        }
+        match g.as_mut()?.detect(Path::new(&page.path), &out) {
+            Ok(b) => Some(b),
+            Err(e) => {
+                eprintln!("[balon] sayfa {}: {e:#}", page.id);
+                *g = None; // worker bozulduysa bir sonraki sayfada yeniden başlar
+                None
+            }
+        }
+    }
 
     /// Geçerli (düşük VRAM ayarına göre dosya takımı çözülmüş) katalog.
     pub fn catalog(&self) -> Arc<Catalog> { self.catalog.read().clone() }
@@ -387,7 +440,11 @@ impl Engine {
         let out = if params.flat_fill {
             // sunucunun yazı sınıflandırması (maskle aynı önbellek anahtarı); yoksa halka kuralı
             let parts = std::fs::read(self.paths.flat_file(&page.sha256, page.mask_conf as f32)).ok().and_then(|b| crate::api::parse_flat_json(&b));
-            let f = crate::pipeline::flat_pass(&img, &m, params.feather, parts.as_deref());
+            // balon modeli varsa Koharu kuralı (balon dışı yazı modele, balon içi düz zeminse boyanır); yoksa halka kuralı
+            let f = match self.page_bubbles(&page) {
+                Some(bub) => crate::pipeline::flat_pass_bubbles(&img, &m, params.feather, &bub),
+                None => crate::pipeline::flat_pass(&img, &m, params.feather, parts.as_deref()),
+            };
             if std::env::var_os("SAFINK_FLAT_LOG").is_some() {
                 eprintln!("[düz doldurma] sayfa {pid}: düz={} model={} sunucu_parça={}", f.stats.flat, f.stats.model, parts.as_ref().map(|b| b.len().to_string()).unwrap_or_else(|| "yok".into()));
             }

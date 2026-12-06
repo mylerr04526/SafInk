@@ -33,6 +33,8 @@ impl AppPaths {
     }
     /// Sunucunun sınıflandırdığı yazı parçaları (maskeyle aynı anahtar, `.flat.json`); dosya yoksa veri yok.
     pub fn flat_file(&self, sha: &str, conf: f32) -> PathBuf { self.mask_file(sha, conf).with_extension("flat.json") }
+    /// Sayfanın balon etiketleri (16 bit PNG; maskeden bağımsız, yalnız görüntüye bağlı).
+    pub fn bubble_file(&self, sha: &str) -> PathBuf { self.masks().join(format!("{sha}.bubbles.png")) }
     pub fn edit_file(&self, page_id: i64) -> PathBuf { self.edits().join(format!("{page_id}.png")) }
     pub fn cleaned_file(&self, page_id: i64) -> PathBuf { self.cleaned().join(format!("{page_id}.png")) }
     pub fn thumb_file(&self, page_id: i64) -> PathBuf { self.thumbs().join(format!("{page_id}.jpg")) }

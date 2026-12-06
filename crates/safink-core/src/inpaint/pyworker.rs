@@ -10,14 +10,17 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Ortam sürümü: paket listesi değişince artırılır; eski ortam artımlı olarak yeniden kurulur (uv önbellekli, hızlı).
 /// v3: Windows + NVIDIA'da triton-windows eklendi (mevcut ortamlara da kurulsun diye artırıldı).
-const ENV_VERSION: &str = "v3";
+/// v4: rfdetr (Koharu'nun balon modeli; düz doldurma kararında balon maskesi).
+const ENV_VERSION: &str = "v4";
+/// Balon modeli (RF-DETR Seg 2XL) için; Koharu'nun checkpoint'i bu sürümle üretildi.
+const RFDETR: &str = "rfdetr==1.7.0";
 /// torch 2.10/2.11 (cu128) ile uyumlu Triton ailesi (triton-windows README tablosu; 2.11 ile denendi). Paket kendi ptxas + TinyCC'sini getirir.
 const TRITON_WINDOWS: &str = "triton-windows>=3.6,<3.7";
 
 fn marker(paths: &AppPaths) -> PathBuf { paths.python_env().join(".safink_ready") }
 pub fn python_exe(paths: &AppPaths) -> PathBuf { if cfg!(windows) { paths.python_env().join("Scripts").join("python.exe") } else { paths.python_env().join("bin").join("python") } }
 /// v2 ortamlar da hazır sayılır (yalnızca isteğe bağlı Triton eksik); `upgrade_env` onları yerinde v3'e taşır.
-const COMPATIBLE_ENV_VERSIONS: &[&str] = &["v2", ENV_VERSION];
+const COMPATIBLE_ENV_VERSIONS: &[&str] = &["v2", "v3", ENV_VERSION];
 
 pub fn env_ready(paths: &AppPaths) -> bool {
     python_exe(paths).exists() && venv_base_ok(paths) && std::fs::read_to_string(marker(paths)).map(|t| COMPATIBLE_ENV_VERSIONS.contains(&t.trim())).unwrap_or(false)
@@ -42,15 +45,26 @@ fn python_cmd(py: &Path) -> Command {
     c
 }
 
-/// Eski (v2) ortamı yerinde günceller: Windows + NVIDIA'da triton-windows kurar (en iyi çaba; başarısızsa worker INT8'siz çalışır).
+/// Eski (v2/v3) ortamı yerinde günceller: rfdetr (balon modeli) ve Windows + NVIDIA'da triton-windows kurar (en iyi çaba;
+/// triton başarısızsa worker INT8'siz çalışır; rfdetr başarısızsa balon modeli kullanılmaz, düz doldurma halka kuralına döner).
 /// Tam yeniden kurulum yapmaz; uv bulunamazsa ya da kurulum başarısızsa bir dahaki açılışta yeniden dener.
 pub fn upgrade_env(paths: &AppPaths, log: &(dyn Fn(&str) + Send + Sync), cancel: &AtomicBool) {
     let current = std::fs::read_to_string(marker(paths)).map(|t| t.trim().to_string()).unwrap_or_default();
     if !python_exe(paths).exists() || current == ENV_VERSION || !COMPATIBLE_ENV_VERSIONS.contains(&current.as_str()) {
         return;
     }
-    if cfg!(windows) && crate::catalog::hardware().nvidia() {
-        let Some(uv) = find_uv(paths) else { return };
+    let Some(uv) = find_uv(paths) else { return };
+    {
+        log("rfdetr kuruluyor (balon modeli, bir kerelik)…");
+        let mut c = Command::new(&uv);
+        c.env("UV_PYTHON_INSTALL_DIR", paths.tools().join("uvpython")).env("UV_CACHE_DIR", paths.tools().join("uvcache")).env("UV_PYTHON_PREFERENCE", "only-managed").env("UV_PYTHON_INSTALL_BIN", "0");
+        c.args(["pip", "install", "--python"]).arg(python_exe(paths)).arg(RFDETR);
+        if let Err(e) = run_logged(&mut c, log, cancel) {
+            log(&format!("rfdetr kurulamadı: {e}"));
+            return;
+        }
+    }
+    if current == "v2" && cfg!(windows) && crate::catalog::hardware().nvidia() {
         log("triton-windows kuruluyor (INT8 hızlandırması, bir kerelik)…");
         let mut c = Command::new(&uv);
         c.env("UV_PYTHON_INSTALL_DIR", paths.tools().join("uvpython")).env("UV_CACHE_DIR", paths.tools().join("uvcache")).env("UV_PYTHON_PREFERENCE", "only-managed").env("UV_PYTHON_INSTALL_BIN", "0");
@@ -199,7 +213,7 @@ pub fn setup_env(paths: &AppPaths, uv: &Path, cuda_index: &str, log: &(dyn Fn(&s
     run_logged(uv_cmd().args(["pip", "install", "--python"]).arg(&py).args(["torch", "torchvision", "--index-url", cuda_index]), log, cancel)?;
     log("[4/4] diffusers, sdnq, spandrel kuruluyor…");
     run_logged(
-        uv_cmd().args(["pip", "install", "--python"]).arg(&py).args(["diffusers>=0.42", "transformers", "accelerate", "sdnq", "pillow", "safetensors", "sentencepiece", "protobuf", "numpy", "spandrel"]),
+        uv_cmd().args(["pip", "install", "--python"]).arg(&py).args(["diffusers>=0.42", "transformers", "accelerate", "sdnq", "pillow", "safetensors", "sentencepiece", "protobuf", "numpy", "spandrel", RFDETR]),
         log,
         cancel,
     )?;

@@ -160,11 +160,11 @@ fn ring_decision(img: &RgbImage, labels: &[u32], l: usize, b: (i32, i32, i32, i3
 /// Düz zemin doldurma (BallonsTranslator gibi): her bileşenin halkası düzse bileşen ortanca renkle (tüylü) doldurulur.
 /// `m`: genişletilmiş maske. Düz olmayan bileşenler `remaining` içinde kalır.
 pub fn flat_fill(img: &RgbImage, m: &GrayImage, feather: u32, c: &FlatCfg) -> FlatOut {
-    flat_fill_impl(img, m, feather, c, None)
+    flat_fill_impl(img, m, feather, c, None, None)
 }
 
 /// `parts` verilirse (sunucu sınıflandırması) karar `server_flat_color` ile, yoksa halka kuralıyla verilir; boyama aynıdır.
-fn flat_fill_impl(img: &RgbImage, m: &GrayImage, feather: u32, c: &FlatCfg, parts: Option<&[FlatPart]>) -> FlatOut {
+fn flat_fill_impl(img: &RgbImage, m: &GrayImage, feather: u32, c: &FlatCfg, parts: Option<&[FlatPart]>, bubbles: Option<&crate::inpaint::bubble::Bubbles>) -> FlatOut {
     let (w, h) = (img.width() as i32, img.height() as i32);
     let (labels, spans) = label_components(m);
     let n = spans.len().saturating_sub(1);
@@ -200,9 +200,12 @@ fn flat_fill_impl(img: &RgbImage, m: &GrayImage, feather: u32, c: &FlatCfg, part
         gbox[g] = Some(gbox[g].map_or(b, |a| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))));
     }
     let mut gcol: Vec<Option<Option<[u8; 3]>>> = vec![None; n + 1];
+    let mut bubble_rule = bubbles.map(|bub| BubbleRule::new(img, m, bub));
     for l in 1..=n {
         let b = bb[l];
-        let col = match parts {
+        let col = if let Some(br) = bubble_rule.as_mut() {
+            br.decide(&labels, l, b)
+        } else { match parts {
             // tek kural: blok halkası (server_flat_pixels); sunucu sınıflandırıcısının olasılığı kullanılmaz
             // önce bileşenin kendi halkası; geçmezse ait olduğu bloğun halkası (komşu kelimenin harfi yüzünden düşen kelimeyi kurtarır,
             // bloktaki tek sorunlu kelime de komşularını modele sürüklemez)
@@ -214,7 +217,7 @@ fn flat_fill_impl(img: &RgbImage, m: &GrayImage, feather: u32, c: &FlatCfg, part
                 })
             }),
             None => ring_decision(img, &labels, l, b, pad, mraw, c),
-        };
+        } };
         let Some(col) = col else {
             stats.model += 1;
             continue;
@@ -473,7 +476,110 @@ pub fn server_flat_pixels(img: &RgbImage, m: &GrayImage, bbox: [u32; 4], dev_fra
 /// Düz doldurma geçişi: sunucu sınıflandırması (`Some`) varsa yukarıdaki kural, yoksa (eski önbellek, sunucu sınıflandırıcısı kapalı) halka kuralı.
 pub fn flat_pass(img: &RgbImage, m: &GrayImage, feather: u32, _parts: Option<&[FlatPart]>) -> FlatOut {
     // Karar yalnız halka kuralıyla verilir (sunucu sınıflandırması olsa da olmasa da); `_parts` uyumluluk için duruyor.
-    flat_fill_impl(img, m, feather, &FLAT_CFG, Some(&[]))
+    flat_fill_impl(img, m, feather, &FLAT_CFG, Some(&[]), None)
+}
+
+/// Balon maskesiyle düz doldurma (Koharu gibi): balon DIŞINDAKİ yazı hep modele gider. Balon İÇİNDEKİ yazı (maske piksellerinin
+/// >= `BUBBLE_INSIDE`'ı tek balonda): balonun içi (`BUBBLE_EDGE` px aşındırılmış, yani balon çizgisinden uzak) eksi tüm yazı
+/// maskesi = kalan zemin; bunun her pikseli saf beyaz (>= `SAFE_WHITE`) ya da saf siyahsa (<= `SAFE_BLACK`; en fazla `BUBBLE_FRAC`
+/// istisna) yazı o renkle (255/0) boyanır, değilse modele gider.
+pub fn flat_pass_bubbles(img: &RgbImage, m: &GrayImage, feather: u32, bubbles: &crate::inpaint::bubble::Bubbles) -> FlatOut {
+    flat_fill_impl(img, m, feather, &FLAT_CFG, Some(&[]), Some(bubbles))
+}
+
+pub const BUBBLE_INSIDE: f64 = 0.9;
+pub const BUBBLE_EDGE: u32 = 3;
+pub const BUBBLE_FRAC: f64 = 0.01;
+
+/// Balon başına karar (önbellekli). `bub` sayfa boyutunda değilse en yakın komşuyla ölçeklenir.
+struct BubbleRule<'a> {
+    img: &'a RgbImage,
+    m: &'a GrayImage,
+    bub: std::borrow::Cow<'a, crate::inpaint::bubble::Bubbles>,
+    boxes: Vec<Option<(u32, u32, u32, u32)>>,
+    cache: std::collections::HashMap<u16, Option<[u8; 3]>>,
+}
+
+impl<'a> BubbleRule<'a> {
+    fn new(img: &'a RgbImage, m: &'a GrayImage, bub: &'a crate::inpaint::bubble::Bubbles) -> Self {
+        let bub = if bub.dimensions() == img.dimensions() {
+            std::borrow::Cow::Borrowed(bub)
+        } else {
+            std::borrow::Cow::Owned(image::imageops::resize(bub, img.width(), img.height(), image::imageops::FilterType::Nearest))
+        };
+        let maxid = bub.as_raw().iter().copied().max().unwrap_or(0) as usize;
+        let mut boxes: Vec<Option<(u32, u32, u32, u32)>> = vec![None; maxid + 1];
+        for (x, y, p) in bub.enumerate_pixels() {
+            let id = p[0] as usize;
+            if id == 0 {
+                continue;
+            }
+            boxes[id] = Some(boxes[id].map_or((x, y, x, y), |b| (b.0.min(x), b.1.min(y), b.2.max(x), b.3.max(y))));
+        }
+        Self { img, m, bub, boxes, cache: Default::default() }
+    }
+
+    /// Bileşen `l` (kutusu `b`): hangi balonda? Balondaysa o balonun kararı, değilse model (None).
+    fn decide(&mut self, labels: &[u32], l: usize, b: (i32, i32, i32, i32)) -> Option<[u8; 3]> {
+        let w = self.img.width() as i32;
+        let mut counts: std::collections::HashMap<u16, usize> = Default::default();
+        let mut size = 0usize;
+        for y in b.1..=b.3 {
+            for x in b.0..=b.2 {
+                if labels[(y * w + x) as usize] as usize == l {
+                    size += 1;
+                    *counts.entry(self.bub.get_pixel(x as u32, y as u32)[0]).or_default() += 1;
+                }
+            }
+        }
+        let (&id, &cnt) = counts.iter().filter(|(k, _)| **k != 0).max_by_key(|(_, v)| **v)?;
+        if (cnt as f64) < BUBBLE_INSIDE * size as f64 {
+            return None;
+        }
+        if let Some(c) = self.cache.get(&id) {
+            return *c;
+        }
+        let c = self.bubble_color(id);
+        self.cache.insert(id, c);
+        c
+    }
+
+    /// Balonun içi (çizgisinden `BUBBLE_EDGE` px uzak) eksi yazı maskesi: tek renk saf beyaz/siyah mı?
+    fn bubble_color(&self, id: u16) -> Option<[u8; 3]> {
+        let (x0, y0, x1, y1) = self.boxes.get(id as usize).copied().flatten()?;
+        let (cw, ch) = (x1 - x0 + 1, y1 - y0 + 1);
+        // aşındırma = tersinin genişletilmesinin tersi (kutu dışı da "balon değil" sayılır: 1 px çerçeve)
+        let mut outside = GrayImage::from_pixel(cw + 2, ch + 2, image::Luma([255]));
+        for y in 0..ch {
+            for x in 0..cw {
+                if self.bub.get_pixel(x + x0, y + y0)[0] == id {
+                    outside.put_pixel(x + 1, y + 1, image::Luma([0]));
+                }
+            }
+        }
+        let near_edge = maskops::dilate(&outside, BUBBLE_EDGE);
+        let mut px: Vec<[u8; 3]> = Vec::new();
+        for y in 0..ch {
+            for x in 0..cw {
+                if near_edge.get_pixel(x + 1, y + 1)[0] < 128 && self.m.get_pixel(x + x0, y + y0)[0] < 128 {
+                    px.push(self.img.get_pixel(x + x0, y + y0).0);
+                }
+            }
+        }
+        if px.len() < SAFE_MIN_PIXELS {
+            return None;
+        }
+        let white = px.iter().filter(|p| p.iter().all(|&v| v >= SAFE_WHITE)).count();
+        let black = px.iter().filter(|p| p.iter().all(|&v| v <= SAFE_BLACK)).count();
+        let lim = (1.0 - BUBBLE_FRAC) * px.len() as f64;
+        if white as f64 >= lim {
+            Some([255; 3])
+        } else if black as f64 >= lim {
+            Some([0; 3])
+        } else {
+            None
+        }
+    }
 }
 
 /// Tüm sayfayı temizler. `mask`: son (dilate edilmemiş) maske, 0/255.

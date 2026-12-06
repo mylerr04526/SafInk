@@ -147,15 +147,16 @@ impl ModelSpec {
         match self.backend.as_str() {
             // Linux'ta sd.cpp CUDA derlemesi yayımlanmıyor: NVIDIA da Vulkan kullanır
             "sdcpp" => vec![match hw.gpu_kind.as_str() { "nvidia" if cfg!(windows) => "tool-sdcpp-cuda12", "nvidia" | "other" => "tool-sdcpp-vulkan", _ => "tool-sdcpp-cpu" }],
-            "sdnq" => vec!["tool-sdnq-env"],
-            "lama" if hw.nvidia() => vec!["tool-sdnq-env"],
+            // Python ortamı kuran modeller balon modelini de alır (düz doldurma kararında balon maskesi)
+            "sdnq" => vec!["tool-sdnq-env", crate::inpaint::bubble::MODEL_ID],
+            "lama" if hw.nvidia() => vec!["tool-sdnq-env", crate::inpaint::bubble::MODEL_ID],
             _ => vec![],
         }
     }
     /// Kullanıcıya gösterilsin mi? (Çalışma ortamları hiç; SDNQ yalnızca NVIDIA'da.)
     pub fn visible(&self) -> bool {
         match self.backend.as_str() {
-            "tool" => false,
+            "tool" | "bubble" => false,
             "sdnq" => hardware().nvidia(),
             _ => true,
         }
