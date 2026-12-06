@@ -20,7 +20,26 @@ pub fn python_exe(paths: &AppPaths) -> PathBuf { if cfg!(windows) { paths.python
 const COMPATIBLE_ENV_VERSIONS: &[&str] = &["v2", ENV_VERSION];
 
 pub fn env_ready(paths: &AppPaths) -> bool {
-    python_exe(paths).exists() && std::fs::read_to_string(marker(paths)).map(|t| COMPATIBLE_ENV_VERSIONS.contains(&t.trim())).unwrap_or(false)
+    python_exe(paths).exists() && venv_base_ok(paths) && std::fs::read_to_string(marker(paths)).map(|t| COMPATIBLE_ENV_VERSIONS.contains(&t.trim())).unwrap_or(false)
+}
+
+/// uv sanal ortamındaki python.exe yalnız bir başlatıcıdır: `pyvenv.cfg` içindeki `home` klasöründeki asıl Python'u çalıştırır.
+/// Veri klasörü taşınınca (ya da uv'nin `cpython-3.12-…` bağlantısı kopyalamada bozulunca) bu klasör kaybolur ve worker
+/// "uv trampoline failed to spawn Python child process" ile kapanır. Böyle bir ortam hazır sayılmaz; kurulum onu yeniden oluşturur.
+fn venv_base_ok(paths: &AppPaths) -> bool {
+    let Ok(cfg) = std::fs::read_to_string(paths.python_env().join("pyvenv.cfg")) else { return false };
+    cfg.lines()
+        .find_map(|l| l.split_once('=').filter(|(k, _)| k.trim() == "home").map(|(_, v)| PathBuf::from(v.trim())))
+        .map(|home| home.join(if cfg!(windows) { "python.exe" } else { "python3" }).exists())
+        .unwrap_or(false)
+}
+
+/// Python'u UTF-8 kipinde başlatır (`-X utf8`): `-I` ortam değişkenlerini (PYTHONUTF8) yok saydığı için bayrak olarak verilir.
+/// Olmazsa Türkçe Windows'ta stdin cp1254 okunur ve worker'a giden JSON'daki yollar bozulur ("Kullanıcı" -> "KullanÄ±cÄ±").
+fn python_cmd(py: &Path) -> Command {
+    let mut c = Command::new(py);
+    c.args(["-X", "utf8"]);
+    c
 }
 
 /// Eski (v2) ortamı yerinde günceller: Windows + NVIDIA'da triton-windows kurar (en iyi çaba; başarısızsa worker INT8'siz çalışır).
@@ -34,7 +53,7 @@ pub fn upgrade_env(paths: &AppPaths, log: &(dyn Fn(&str) + Send + Sync), cancel:
         let Some(uv) = find_uv(paths) else { return };
         log("triton-windows kuruluyor (INT8 hızlandırması, bir kerelik)…");
         let mut c = Command::new(&uv);
-        c.env("UV_PYTHON_INSTALL_DIR", paths.tools().join("uvpython")).env("UV_CACHE_DIR", paths.tools().join("uvcache")).env("UV_PYTHON_PREFERENCE", "only-managed");
+        c.env("UV_PYTHON_INSTALL_DIR", paths.tools().join("uvpython")).env("UV_CACHE_DIR", paths.tools().join("uvcache")).env("UV_PYTHON_PREFERENCE", "only-managed").env("UV_PYTHON_INSTALL_BIN", "0");
         c.args(["pip", "install", "--python"]).arg(python_exe(paths)).arg(TRITON_WINDOWS);
         if let Err(e) = run_logged(&mut c, log, cancel) {
             log(&format!("triton-windows kurulamadı (isteğe bağlı, atlandı): {e}"));
@@ -160,11 +179,17 @@ pub fn setup_env(paths: &AppPaths, uv: &Path, cuda_index: &str, log: &(dyn Fn(&s
     let env = paths.python_env();
     let uv_cmd = || {
         let mut c = Command::new(uv);
-        c.env("UV_PYTHON_INSTALL_DIR", &pydir).env("UV_CACHE_DIR", &cache).env("UV_PYTHON_PREFERENCE", "only-managed");
+        // UV_PYTHON_INSTALL_BIN=0: kullanıcının ~/.local/bin klasörüne python3.12.exe koymasın (yalnız kendi klasörümüz)
+        c.env("UV_PYTHON_INSTALL_DIR", &pydir).env("UV_CACHE_DIR", &cache).env("UV_PYTHON_PREFERENCE", "only-managed").env("UV_PYTHON_INSTALL_BIN", "0");
         c
     };
     log("[1/4] Python 3.12 kuruluyor (uv)…");
     run_logged(uv_cmd().args(["python", "install", "3.12"]), log, cancel)?;
+    if python_exe(paths).exists() && !venv_base_ok(paths) {
+        // taşınmış/bozuk ortam: paketler uv önbelleğinden yeniden kurulur (indirme gerekmez)
+        log("sanal ortamın Python'u bulunamadı (klasör taşınmış olabilir); ortam yeniden oluşturuluyor…");
+        std::fs::remove_dir_all(&env).with_context(|| format!("{} silinemedi", env.display()))?;
+    }
     if !python_exe(paths).exists() {
         log("[2/4] sanal ortam oluşturuluyor…");
         run_logged(uv_cmd().args(["venv", "--python", "3.12"]).arg(&env), log, cancel)?;
@@ -189,7 +214,7 @@ pub fn setup_env(paths: &AppPaths, uv: &Path, cuda_index: &str, log: &(dyn Fn(&s
             log(&format!("triton-windows kurulamadı (isteğe bağlı, atlandı): {e}"));
         }
     }
-    let mut c = Command::new(&py);
+    let mut c = python_cmd(&py);
     c.args(["-I", "-c", "import torch, diffusers, sdnq; print('torch', torch.__version__, 'cuda', torch.cuda.is_available())"]);
     run_logged(&mut c, log, cancel)?;
     std::fs::write(marker(paths), ENV_VERSION)?;
@@ -214,7 +239,7 @@ impl PyWorker {
         std::fs::create_dir_all(&workdir)?;
         let script = workdir.join(script_name);
         std::fs::write(&script, source)?;
-        let mut cmd = Command::new(python_exe(paths));
+        let mut cmd = python_cmd(&python_exe(paths));
         cmd.args(["-I", "-u"]).arg(&script).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::from(std::fs::File::create(workdir.join("worker.log"))?));
         no_window(&mut cmd);
         let mut child = crate::proc::spawn_tied(cmd).context("python worker başlatılamadı")?;
@@ -265,5 +290,30 @@ mod log_tests {
         let e = run_logged(Command::new("python").args(["-c", bad]), &log, &AtomicBool::new(false)).unwrap_err().to_string();
         assert!(e.contains("No matching distribution found for torch"), "{e}");
         assert!(e.contains("python"), "{e}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn moved_venv_is_not_ready() {
+        // Türkçe karakterli kök: yol işlemleri bayt değil Unicode olmalı
+        let root = std::env::temp_dir().join(format!("safink_venv_Kullanıcı_Öğ_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let paths = AppPaths::new(&root).unwrap();
+        let env = paths.python_env();
+        std::fs::create_dir_all(env.join(if cfg!(windows) { "Scripts" } else { "bin" })).unwrap();
+        std::fs::write(python_exe(&paths), b"").unwrap();
+        std::fs::write(marker(&paths), ENV_VERSION).unwrap();
+        let base = root.join("tools").join("uvpython").join("cpython-3.12");
+        std::fs::write(env.join("pyvenv.cfg"), format!("home = {}\nversion_info = 3.12\n", base.display())).unwrap();
+        // asıl Python yok (taşınmış / bağlantı bozuk) -> hazır değil
+        assert!(!env_ready(&paths));
+        std::fs::create_dir_all(&base).unwrap();
+        std::fs::write(base.join(if cfg!(windows) { "python.exe" } else { "python3" }), b"").unwrap();
+        assert!(env_ready(&paths));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

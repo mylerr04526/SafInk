@@ -66,8 +66,12 @@ fn main() -> anyhow::Result<()> {
         let line = line?;
         let f: Vec<&str> = line.trim().split('|').collect();
         if f.len() < 3 { continue; }
-        let img = image::open(f[0])?.to_rgb8();
-        let mask = image::open(f[1])?.to_luma8();
+        // uzantı yanıltabilir (".png" adlı webp/jpg): biçim içerikten anlaşılır; okunamayan sayfa atlanır
+        let open = |p: &str| image::ImageReader::open(p).and_then(|r| r.with_guessed_format()).map_err(anyhow::Error::from).and_then(|r| r.decode().map_err(anyhow::Error::from));
+        let (img, mask) = match (open(f[0]), open(f[1])) {
+            (Ok(i), Ok(m)) => (i.to_rgb8(), m.to_luma8()),
+            (a, b) => { eprintln!("atlandı {}: {:?} {:?}", f[0], a.err(), b.err()); continue; }
+        };
         let mask = if mask.dimensions() != img.dimensions() { image::imageops::resize(&mask, img.width(), img.height(), image::imageops::FilterType::Nearest) } else { mask };
         let parts = std::fs::read(f[2]).ok().and_then(|b| api::parse_flat_json(&b)).unwrap_or_default();
         let m = maskops::dilate(&mask, dil);

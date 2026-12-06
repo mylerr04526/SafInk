@@ -107,7 +107,9 @@ fn open_setup_log(eng: Eng) {
     {
         let p = safink_core::applog::setup_log(&eng.paths);
         if p.exists() {
-            let _ = std::process::Command::new("explorer").arg(format!("/select,{}", p.display())).spawn();
+            // raw_arg: Rust boşluklu yolu `"/select,C:\…"` diye tümüyle tırnaklar, Explorer bunu tanımayıp Belgeler'i açar
+            use std::os::windows::process::CommandExt;
+            let _ = std::process::Command::new("explorer").raw_arg(format!("/select,\"{}\"", p.display())).spawn();
         } else {
             let _ = std::process::Command::new("explorer").arg(eng.paths.logs()).spawn();
         }
