@@ -22,6 +22,7 @@
   const presetShort = (name: string) => name.split(/[–-]/)[0].trim();
   const presetOpts = $derived((app.settings?.presets ?? []).map((p) => ({ value: p.id, label: presetShort(presetName(p)), tip: presetName(p) })));
   const custom = () => { if (app.opts.preset_id !== 'custom') app.opts.preset_id = 'custom'; save(); };
+  const modelChanged = () => { custom(); void app.syncModelToSettings(); };
 
   const st = $derived(app.page ? app.statusOf(app.page) : 'new');
   const err = $derived(app.page ? app.pageStatus[app.page.id]?.error || app.page.error : '');
@@ -62,7 +63,7 @@
       {#snippet aside()}<span class="mono text-[11px] font-semibold">{model ? (model.kind === 'redraw' ? t('insp.kind_redraw') : t('insp.kind_inpaint')) : ''}</span>{/snippet}
       <div class="flex flex-col gap-2.5">
         <Segmented value={app.opts.preset_id} full compact options={presetOpts} onchange={(v) => app.applyPreset(v as string)} />
-        <Select bind:value={app.opts.model_id} options={modelOpts} onchange={custom} menuWidth="300px" align="right" aside={model ? fmtBytes(model.total_bytes) : ''}>
+        <Select bind:value={app.opts.model_id} options={modelOpts} onchange={modelChanged} menuWidth="300px" align="right" aside={model ? fmtBytes(model.total_bytes) : ''}>
           {#snippet footer(close)}
             <button class="pop-item font-semibold" onclick={() => { close(); app.prefsTab = 'models'; app.dialog = 'prefs'; }}><Download size={14} /> {t('insp.show_models')}</button>
           {/snippet}

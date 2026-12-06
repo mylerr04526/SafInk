@@ -32,6 +32,7 @@
     try {
       await api.saveSettings($state.snapshot(s));
       await app.reloadSettings();
+      app.syncModelFromSettings(); // varsayılan model değiştiyse çalışma alanı da onu kullansın
       app.reloadModels(); // düşük VRAM kipi dosya takımını değiştirebilir
       app.toast(t('prefs.saved'), 'ok');
     } catch (e) { app.toast(String(e), 'err'); }

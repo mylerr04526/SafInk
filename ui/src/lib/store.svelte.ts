@@ -168,6 +168,22 @@ class AppState {
     if (!p) return;
     this.opts = { preset_id: id, model_id: p.model_id, confidence: p.confidence, dilation: p.dilation, feather: p.feather };
     this.saveOpts();
+    void this.syncModelToSettings();
+  }
+  /** Çalışma alanında seçilen model Tercihler'deki varsayılan model de olur (iki yer hep aynı modeli gösterir). */
+  async syncModelToSettings() {
+    const id = this.opts.model_id;
+    if (!this.settings || this.settings.model_id === id) return;
+    this.settings.model_id = id;
+    try { await api.saveSettings($state.snapshot(this.settings)); } catch (e) { this.toast(String(e), 'err'); }
+  }
+  /** Tercihler'de kaydedilen model çalışma alanına da geçer. */
+  syncModelFromSettings() {
+    const id = this.settings?.model_id;
+    if (!id || this.opts.model_id === id || !this.models.some((m) => m.id === id)) return;
+    this.opts.model_id = id;
+    this.opts.preset_id = 'custom';
+    this.saveOpts();
   }
   presetFromOpts(): Preset {
     const o = this.opts;
