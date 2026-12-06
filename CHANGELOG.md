@@ -5,6 +5,14 @@ Yeni bir sürüm çıkmadan önce "Yayınlanmadı" bölümündekiler o sürümü
 
 ## [Yayınlanmadı]
 
+## [0.7.5] - 2026-12-06
+
+- Düz balon kararı yenilendi: bir yazı, çevresindeki ince şerit tamamen saf beyaz ya da saf siyahsa (ara ton yok) doğrudan boyanır; değilse modelle temizlenir. Sunucudaki sınıflandırıcıya artık bakılmıyor.
+- Yanındaki kelimenin harfleri ve yazının yanından geçen balon çizgisi kararı bozmuyor; büyük puntolu webtoon yazısında kelimeler aynı balonun parçası olarak değerlendiriliyor.
+- Sonuç: daha çok düz balon hızlıca boyanıyor, çizimin yanlışlıkla düz boyanması azaldı (1447 gerçek bölgede düz balon 687 → 740, yanlış boyama 10 → 4).
+
+*English:* New flat-fill decision: text is painted directly only when the thin ring around it is entirely pure white or pure black (no in-between tones); otherwise it goes to the inpaint model. The server classifier is no longer used. Neighbouring words and balloon outlines running beside the text no longer spoil the decision, and large webtoon lettering is judged as one block. More plain balloons are filled quickly and art is wrongly flat-filled less often (on 1,447 real regions: plain balloons 687 → 740, wrong fills 10 → 4).
+
 ## [0.7.4] - 2026-12-06
 
 - Kullanıcı klasörünün adında Türkçe harf varsa (ı, ş, ğ, …) Python modellerinin (SDNQ, PyTorch LaMa) dosya bulamayıp kapanması düzeltildi.
