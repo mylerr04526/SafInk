@@ -5,6 +5,13 @@ Yeni bir sürüm çıkmadan önce "Yayınlanmadı" bölümündekiler o sürümü
 
 ## [Yayınlanmadı]
 
+## [0.7.6] - 2026-12-06
+
+- Düz balon kararı artık balonları tanıyor (Koharu'nun sayfa düzeni modeli, Apache-2.0). Balon dışındaki yazılar her zaman seçili modele gider. Balon içindeki yazıda, balondan yazı çıkarılınca kalan zemin tamamen beyaz ya da siyahsa yazı o renkle boyanır; değilse modele gider.
+- Balon modeli NVIDIA'da Python ortamıyla çalışır (~186 MB, Python ortamı kurulu olanlara otomatik iner). Python ortamı olmayan bilgisayarlarda önceki kural sürer.
+
+*English:* Flat filling now recognises speech bubbles (Koharu's page layout model, Apache-2.0). Text outside bubbles always goes to the selected model. For text inside a bubble, the bubble minus the text is checked: if what remains is entirely white or black, the text is painted with that colour, otherwise it goes to the model. The bubble model runs in the Python runtime on NVIDIA (~186 MB, downloaded automatically where the Python runtime is installed); computers without it keep the previous rule.
+
 ## [0.7.5] - 2026-12-06
 
 - Düz balon kararı yenilendi: bir yazı, çevresindeki ince şerit tamamen saf beyaz ya da saf siyahsa (ara ton yok) doğrudan boyanır; değilse modelle temizlenir. Sunucudaki sınıflandırıcıya artık bakılmıyor.

@@ -1,7 +1,7 @@
 {
   "name": "safink-root",
   "private": true,
-  "version": "0.7.5",
+  "version": "0.7.6",
   "scripts": {
     "tauri": "tauri",
     "ui:dev": "npm --prefix ui run dev",
