@@ -5,14 +5,13 @@ Yeni bir sürüm çıkmadan önce "Yayınlanmadı" bölümündekiler o sürümü
 
 ## [Yayınlanmadı]
 
-## [0.7.3] - 2026-12-06
+## [0.7.4] - 2026-12-06
 
 - Kullanıcı klasörünün adında Türkçe harf varsa (ı, ş, ğ, …) Python modellerinin (SDNQ, PyTorch LaMa) dosya bulamayıp kapanması düzeltildi.
 - Veri klasörü taşınınca Python ortamı bozuluyordu ("uv trampoline failed to spawn Python child process"); uygulama artık bunu fark edip ortamı yeniden kuruyor. Modeli bir kez daha indirmek yeterli; büyük paketler yeniden indirilmez.
 - "Kurulum günlüğünü aç" klasör adında boşluk varken günlük yerine Belgeler'i açıyordu; düzeltildi.
-- Linux: AppImage ve .deb artık Ubuntu 22.04 üzerinde derleniyor; Ubuntu 22.04, Debian 12, Fedora 36 ve daha yenilerinde açılıyor (önceden 24.04+ gerekiyordu).
 
-*English:* Fixed Python models (SDNQ, PyTorch LaMa) failing to find files when the Windows user folder name contains non-ASCII letters; a moved data folder no longer leaves a broken Python environment ("uv trampoline failed to spawn Python child process"), the app rebuilds it on the next model download without re-downloading the large packages; "Open setup log" opened Documents instead of the log when the path contained a space. Linux builds now target Ubuntu 22.04, so the AppImage/.deb run on Ubuntu 22.04, Debian 12, Fedora 36 and newer (previously 24.04+).
+*English:* Fixed Python models (SDNQ, PyTorch LaMa) failing to find files when the Windows user folder name contains non-ASCII letters; a moved data folder no longer leaves a broken Python environment ("uv trampoline failed to spawn Python child process"), the app rebuilds it on the next model download without re-downloading the large packages; "Open setup log" opened Documents instead of the log when the path contained a space.
 
 ## [0.7.1] - 2026-12-06
 
