@@ -82,12 +82,18 @@ fn main() -> anyhow::Result<()> {
         let ring = pipeline::flat_pass(&img, &m, 4, if parts.is_empty() { None } else { Some(&parts) }); // uygulamanın gerçek kuralı
         for (k, (px, b)) in components(&m).iter().enumerate() {
             let r = pipeline::server_flat_decide(&img, &m, *b, &parts);
-            let (c, tag) = match &r {
+            // uygulamanın gerçek sonucu (grup kararı dahil): bileşen dolduruldu mu
+            let filled = !parts.is_empty() && px.iter().all(|&(x, y)| ring.remaining.get_pixel(x, y)[0] < 128);
+            let (c, tag) = if filled {
+                if ring.work.get_pixel(px[0].0, px[0].1)[0] > 127 { (Rgb([40, 170, 60]), "beyaz") } else { (Rgb([40, 90, 220]), "siyah") }
+            } else if r.is_ok() {
+                (Rgb([200, 200, 0]), "grup_modele")
+            } else { match &r {
                 Ok(c) if c[0] == 255 => (Rgb([40, 170, 60]), "beyaz"),
                 Ok(_) => (Rgb([40, 90, 220]), "siyah"),
                 Err(e @ (pipeline::FlatReject::LowP { .. } | pipeline::FlatReject::NoPart)) => {
                     let min_p = if let pipeline::FlatReject::LowP { min_p, .. } = e { *min_p } else { -1.0 };
-                    // olasılık yok sayılsa piksel denetimi: sapma oranı (0 = tertemiz zemin); pembe = SAFE_DEV_FRAC ile geçerdi
+                    // olasılık yok sayılsa piksel denetimi: sapma oranı (0 = tertemiz zemin); pembe = RING_FRAC ile geçerdi (tek renk dışı piksel oranı)
                     let frac = match pipeline::server_flat_pixels(&img, &m, *b, 1.01) { Err(pipeline::FlatReject::Busy { frac, .. }) => frac, Ok(_) => -1.0, _ => 9.0 };
                     let frac = if frac < 0.0 { (0..=100).map(|i| i as f64 / 100.0).find(|&t| pipeline::server_flat_pixels(&img, &m, *b, t).is_ok()).unwrap_or(1.0) as f32 } else { frac };
                     txt += &format!("    p={min_p:.3} sapma={frac:.3}\n");
@@ -99,7 +105,7 @@ fn main() -> anyhow::Result<()> {
                 Err(pipeline::FlatReject::NotPure { .. }) => (Rgb([240, 140, 0]), "saf_degil"),
                 Err(pipeline::FlatReject::Busy { .. }) => (Rgb([160, 40, 200]), "karisik"),
                 Err(pipeline::FlatReject::FewPixels) => (Rgb([120, 120, 120]), "az_piksel"),
-            };
+            } };
             *total.entry(tag).or_default() += 1;
             for &(x, y) in px { vis.put_pixel(x, y, c); }
             txt += &format!("{k:3} {tag:10} kutu={:?} {:?}\n", b, r);

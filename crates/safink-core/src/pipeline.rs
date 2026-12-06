@@ -191,10 +191,28 @@ fn flat_fill_impl(img: &RgbImage, m: &GrayImage, feather: u32, c: &FlatCfg, part
     let pad = (c.ring_out + 2) as i32;
     let fpad = (feather as f32 * 1.2).ceil() as i32 * 3 + 2;
     let mraw = m.as_raw();
+    // Karar kelime değil YAZI BLOĞU başına: maske sabit px genişletildiği için büyük puntoda kelimeler/satırlar ayrı bileşen kalır.
+    // Yazı boyuna göre yakın bileşenler birleştirilir; halka bloğun etrafına çizilir, blok tek karar alır.
+    let group = group_components(&bb);
+    let mut gbox: Vec<Option<(i32, i32, i32, i32)>> = vec![None; n + 1];
+    for l in 1..=n {
+        let (g, b) = (group[l], bb[l]);
+        gbox[g] = Some(gbox[g].map_or(b, |a| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))));
+    }
+    let mut gcol: Vec<Option<Option<[u8; 3]>>> = vec![None; n + 1];
     for l in 1..=n {
         let b = bb[l];
         let col = match parts {
-            Some(p) => server_flat_color(img, m, [b.0 as u32, b.1 as u32, b.2 as u32 + 1, b.3 as u32 + 1], p),
+            // tek kural: blok halkası (server_flat_pixels); sunucu sınıflandırıcısının olasılığı kullanılmaz
+            // önce bileşenin kendi halkası; geçmezse ait olduğu bloğun halkası (komşu kelimenin harfi yüzünden düşen kelimeyi kurtarır,
+            // bloktaki tek sorunlu kelime de komşularını modele sürüklemez)
+            Some(_) => server_flat_pixels(img, m, [b.0 as u32, b.1 as u32, b.2 as u32 + 1, b.3 as u32 + 1], RING_FRAC).ok().or_else(|| {
+                let g = group[l];
+                *gcol[g].get_or_insert_with(|| {
+                    let gb = gbox[g].unwrap_or(b);
+                    server_flat_pixels(img, m, [gb.0 as u32, gb.1 as u32, gb.2 as u32 + 1, gb.3 as u32 + 1], RING_FRAC).ok()
+                })
+            }),
             None => ring_decision(img, &labels, l, b, pad, mraw, c),
         };
         let Some(col) = col else {
@@ -244,20 +262,65 @@ fn flat_fill_impl(img: &RgbImage, m: &GrayImage, feather: u32, c: &FlatCfg, part
     FlatOut { work, remaining, stats }
 }
 
+/// Yakın bileşenleri yazı bloğu olarak gruplar: iki bileşenin kutuları arasındaki boşluk (yatay/dikey en büyüğü)
+/// `GROUP_REL` × küçük olanın yazı ölçüsünden (kutunun kısa kenarı: yatay yazıda satır yüksekliği, dikey yazıda sütun genişliği)
+/// ve `GROUP_MAX` px'ten küçükse aynı blok. Döner: bileşen -> blok kökü.
+pub const GROUP_REL: f32 = 0.6;
+pub const GROUP_MAX: i32 = 40;
+fn group_components(bb: &[(i32, i32, i32, i32)]) -> Vec<usize> {
+    let n = bb.len();
+    let mut parent: Vec<usize> = (0..n).collect();
+    fn find(p: &mut [usize], mut x: usize) -> usize {
+        while p[x] != x {
+            p[x] = p[p[x]];
+            x = p[x];
+        }
+        x
+    }
+    let size = |b: (i32, i32, i32, i32)| (b.2 - b.0 + 1).min(b.3 - b.1 + 1).max(1);
+    for i in 1..n {
+        for j in (i + 1)..n {
+            let (a, b) = (bb[i], bb[j]);
+            if a.2 < 0 || b.2 < 0 {
+                continue;
+            }
+            let gx = (b.0 - a.2).max(a.0 - b.2).max(0);
+            let gy = (b.1 - a.3).max(a.1 - b.3).max(0);
+            let lim = ((GROUP_REL * size(a).min(size(b)) as f32) as i32).min(GROUP_MAX);
+            if gx.max(gy) <= lim {
+                let (ri, rj) = (find(&mut parent, i), find(&mut parent, j));
+                if ri != rj {
+                    parent[rj] = ri;
+                }
+            }
+        }
+    }
+    (0..n).map(|i| find(&mut parent, i)).collect()
+}
+
 /// Sunucu sınıflandırmalı düz doldurma kuralı (bileşen = genişletilmiş maskenin 8-bağlantılı bir bileşeni):
 ///  (a) sınır kutusu bileşenin kutusuyla kesişen (pozitif alanlı) en az bir sunucu parçası olmalı ve hepsinin `p_flat >= FLAT_P_MIN` olmalı;
-///  (b) piksel güvenlik denetimi: "yazı dışı" pikseller = bileşen kutusunun `SAFE_PAD` px genişletilmişi içinde, genişletilmiş maskenin
-///      (tüm bileşenler, `m`) `SAFE_HALO` px dışında kalanlar. Bunların (>= `SAFE_MIN_PIXELS`) kanal ortancası hepsinde >= `SAFE_WHITE` (beyaz) ya da
-///      hepsinde <= `SAFE_BLACK` (siyah) olmalı ve herhangi bir kanalda ortancadan `SAFE_DEV` fazla sapanlar `SAFE_DEV_FRAC` oranının altında kalmalı.
+///  (b) piksel güvenlik denetimi (halka): bileşen kutusundaki maske piksellerinin `RING_GAP` px dışından başlayan `RING_W` px
+///      genişliğindeki halka; sayfadaki hiçbir maske pikseli (`m`) halkaya girmez. Halkada en az `SAFE_MIN_PIXELS` piksel olmalı,
+///      halka TEK RENK olmalı: kanal ortancası saf beyazsa (hepsi >= `SAFE_WHITE`) halkanın her pikselinin her kanalı >= `SAFE_WHITE`,
+///      saf siyahsa (hepsi <= `SAFE_BLACK`) her pikseli <= `SAFE_BLACK` olmalı; bu renkte olmayan piksellerin oranı en fazla `RING_FRAC`
+///      (JPEG gürültüsü payı). Sapma toleransı yok: arada gri bir piksel bile "tek renk değil" sayılır.
+///      Ayarlar 1447 gözle etiketli gerçek bölgede tarandı (work/flatcls/ring_search.py): eski kutu denetimi (8 px kutu, ±30, %25 pay)
+///      sunucu v8 ile birlikte 729 balon / 11 çizim silme veriyordu; tek renk halka tek başına 704 / 3, v8 ile 663 / 1. Ölçüm sunucu maskesi (4 px) + 2 px uygulama
+///      genişletmesi (varsayılan) üzerinde: halka sunucu maskesinin 3..7 px dışına denk gelir.
 /// Geçerse dolgu rengi saf beyaz (255) ya da saf siyah (0); geçmezse `None` (bileşen modele gider).
 pub const FLAT_P_MIN: f32 = 0.80;
-pub const SAFE_PAD: u32 = 8;
-pub const SAFE_HALO: u32 = 2;
 pub const SAFE_WHITE: u8 = 245;
 pub const SAFE_BLACK: u8 = 10;
-pub const SAFE_DEV: i32 = 30;
-pub const SAFE_DEV_FRAC: f64 = 0.25;
 pub const SAFE_MIN_PIXELS: usize = 16;
+pub const RING_GAP: u32 = 1;
+pub const RING_W: u32 = 4;
+pub const RING_FRAC: f64 = 0.01;
+pub const OTHER_HALO: u32 = 2;
+/// Bu kadar pikselden büyük ve halkayı enine kesmeyen tek renk dışı küme, yazının yanından geçen çizgi sayılır (yok sayılır).
+pub const LINE_MIN_PX: usize = 12;
+/// Halkada tek renk dışı piksellerin oranı bundan büyükse (çizgi olsa bile) zemin karışık sayılır.
+pub const RING_BUSY: f64 = 0.35;
 
 fn median_u8(v: &mut [u8]) -> u8 {
     v.sort_unstable();
@@ -291,31 +354,47 @@ pub fn server_flat_decide(img: &RgbImage, m: &GrayImage, bbox: [u32; 4], parts: 
     if hit.iter().any(|p| p.p_flat < FLAT_P_MIN) {
         return Err(FlatReject::LowP { min_p: hit.iter().map(|p| p.p_flat).fold(1.0, f32::min), n: hit.len() });
     }
-    server_flat_pixels(img, m, bbox, SAFE_DEV_FRAC)
+    server_flat_pixels(img, m, bbox, RING_FRAC)
 }
 
 /// Piksel güvenlik denetimi (`server_flat_decide`'ın ikinci adımı): yazı dışı piksellerin ortancası saf beyaz/siyah ve
 /// ortancadan sapanların oranı `dev_frac_max`'ın altında mı.
 pub fn server_flat_pixels(img: &RgbImage, m: &GrayImage, bbox: [u32; 4], dev_frac_max: f64) -> std::result::Result<[u8; 3], FlatReject> {
     let (w, h) = img.dimensions();
-    let crop_pad = SAFE_PAD + SAFE_HALO + 2;
-    let (cx0, cy0) = (bbox[0].saturating_sub(crop_pad), bbox[1].saturating_sub(crop_pad));
-    let (cx1, cy1) = ((bbox[2] + crop_pad).min(w), (bbox[3] + crop_pad).min(h));
+    let pad = RING_GAP + RING_W + 2;
+    let (cx0, cy0) = (bbox[0].saturating_sub(pad), bbox[1].saturating_sub(pad));
+    let (cx1, cy1) = ((bbox[2] + pad).min(w), (bbox[3] + pad).min(h));
     let (cw, ch) = (cx1 - cx0, cy1 - cy0);
+    // yalnız bu bileşenin kutusundaki maske pikselleri halkanın merkezi olur
     let mut cm = GrayImage::new(cw, ch);
-    for y in 0..ch {
-        for x in 0..cw {
-            cm.put_pixel(x, y, *m.get_pixel(x + cx0, y + cy0));
+    for y in bbox[1]..bbox[3].min(h) {
+        for x in bbox[0]..bbox[2].min(w) {
+            cm.put_pixel(x - cx0, y - cy0, *m.get_pixel(x, y));
         }
     }
-    let near = maskops::dilate(&cm, SAFE_HALO);
-    let (rx0, ry0) = (bbox[0].saturating_sub(SAFE_PAD), bbox[1].saturating_sub(SAFE_PAD));
-    let (rx1, ry1) = ((bbox[2] + SAFE_PAD).min(w), (bbox[3] + SAFE_PAD).min(h));
+    let inner = maskops::dilate(&cm, RING_GAP);
+    let outer = maskops::dilate(&cm, RING_GAP + RING_W);
+    // diğer yazı parçaları (kutudaki bu bileşen dışındaki maske) ve OTHER_HALO px çevreleri: yan kelimenin gri harf kenarları
+    // halkaya karışmasın (sunucu maskesi kelime başınadır; büyük puntoda kelimeler ayrı bileşen kalır)
+    let mut other = GrayImage::new(cw, ch);
+    for y in 0..ch {
+        for x in 0..cw {
+            if m.get_pixel(x + cx0, y + cy0)[0] >= 128 && cm.get_pixel(x, y)[0] < 128 {
+                other.put_pixel(x, y, image::Luma([255]));
+            }
+        }
+    }
+    let other = maskops::dilate(&other, OTHER_HALO);
+    // halka pikselinin maskeye uzaklık basamağı (RING_GAP+1 ..= RING_GAP+RING_W)
+    let levels: Vec<GrayImage> = (RING_GAP + 1..=RING_GAP + RING_W).map(|r| maskops::dilate(&cm, r)).collect();
+    let level_of = |x: u32, y: u32| levels.iter().position(|l| l.get_pixel(x, y)[0] >= 128).map(|i| i as u32 + RING_GAP + 1);
     let mut px: Vec<[u8; 3]> = Vec::new();
-    for y in ry0..ry1 {
-        for x in rx0..rx1 {
-            if near.get_pixel(x - cx0, y - cy0)[0] < 128 {
-                px.push(img.get_pixel(x, y).0);
+    let mut pos: Vec<(u32, u32)> = Vec::new();
+    for y in 0..ch {
+        for x in 0..cw {
+            if outer.get_pixel(x, y)[0] >= 128 && inner.get_pixel(x, y)[0] < 128 && other.get_pixel(x, y)[0] < 128 && m.get_pixel(x + cx0, y + cy0)[0] < 128 {
+                px.push(img.get_pixel(x + cx0, y + cy0).0);
+                pos.push((x, y));
             }
         }
     }
@@ -334,19 +413,67 @@ pub fn server_flat_pixels(img: &RgbImage, m: &GrayImage, bbox: [u32; 4], dev_fra
     } else {
         return Err(FlatReject::NotPure { median: med });
     };
-    let dev = px.iter().filter(|p| (0..3).any(|k| (p[k] as i32 - med[k] as i32).abs() > SAFE_DEV)).count();
-    if dev as f64 >= dev_frac_max * px.len() as f64 {
-        return Err(FlatReject::Busy { median: med, frac: dev as f32 / px.len() as f32 });
+    let off = |p: &[u8; 3]| if col == 255 { p.iter().any(|&v| v < SAFE_WHITE) } else { p.iter().any(|&v| v > SAFE_BLACK) };
+    // Tek renk dışı pikseller 8-bağlantılı kümelere ayrılır. Yazının yanından geçen balon/panel çizgisi (uzun, halkayı enine
+    // kesmeyen küme) maskeye girmez, düz boya ona dokunmaz: sayılmaz. Halkayı içten dışa kesen çizgi (yazının altından geçer)
+    // ve küçük kümeler (tram noktası, doku, gürültü) sayılır. Ayrıca tek renk dışı piksel toplamı RING_BUSY'yi geçerse karışık.
+    let mut offm = vec![false; (cw * ch) as usize];
+    let mut n_off = 0usize;
+    for (i, &(x, y)) in pos.iter().enumerate() {
+        if off(&px[i]) {
+            offm[(y * cw + x) as usize] = true;
+            n_off += 1;
+        }
+    }
+    if n_off as f64 > RING_BUSY * px.len() as f64 {
+        return Err(FlatReject::Busy { median: med, frac: n_off as f32 / px.len() as f32 });
+    }
+    let mut seen = vec![false; offm.len()];
+    let mut counted = 0usize;
+    for start in 0..offm.len() {
+        if !offm[start] || seen[start] {
+            continue;
+        }
+        let mut stack = vec![start];
+        seen[start] = true;
+        let (mut size, mut lo, mut hi) = (0usize, u32::MAX, 0u32);
+        while let Some(i) = stack.pop() {
+            size += 1;
+            let (x, y) = ((i as u32) % cw, (i as u32) / cw);
+            if let Some(l) = level_of(x, y) {
+                lo = lo.min(l);
+                hi = hi.max(l);
+            }
+            for dy in -1i32..=1 {
+                for dx in -1i32..=1 {
+                    let (nx, ny) = (x as i32 + dx, y as i32 + dy);
+                    if nx < 0 || ny < 0 || nx >= cw as i32 || ny >= ch as i32 {
+                        continue;
+                    }
+                    let j = (ny as u32 * cw + nx as u32) as usize;
+                    if offm[j] && !seen[j] {
+                        seen[j] = true;
+                        stack.push(j);
+                    }
+                }
+            }
+        }
+        let crosses = lo <= RING_GAP + 1 && hi >= RING_GAP + RING_W;
+        let line_beside = size >= LINE_MIN_PX && !crosses;
+        if !line_beside {
+            counted += size;
+        }
+    }
+    if counted as f64 > dev_frac_max * px.len() as f64 {
+        return Err(FlatReject::Busy { median: med, frac: counted as f32 / px.len() as f32 });
     }
     Ok([col; 3])
 }
 
 /// Düz doldurma geçişi: sunucu sınıflandırması (`Some`) varsa yukarıdaki kural, yoksa (eski önbellek, sunucu sınıflandırıcısı kapalı) halka kuralı.
-pub fn flat_pass(img: &RgbImage, m: &GrayImage, feather: u32, parts: Option<&[FlatPart]>) -> FlatOut {
-    match parts {
-        Some(p) => flat_fill_impl(img, m, feather, &FLAT_CFG, Some(p)),
-        None => flat_fill(img, m, feather, &FLAT_CFG),
-    }
+pub fn flat_pass(img: &RgbImage, m: &GrayImage, feather: u32, _parts: Option<&[FlatPart]>) -> FlatOut {
+    // Karar yalnız halka kuralıyla verilir (sunucu sınıflandırması olsa da olmasa da); `_parts` uyumluluk için duruyor.
+    flat_fill_impl(img, m, feather, &FLAT_CFG, Some(&[]))
 }
 
 /// Tüm sayfayı temizler. `mask`: son (dilate edilmemiş) maske, 0/255.
@@ -1028,12 +1155,49 @@ mod tests {
     }
 
     #[test]
-    fn server_rule_low_p_goes_to_model() {
+    fn neighbouring_word_edges_do_not_spoil_the_ring() {
+        // iki kelime, maskeleri arasında 4 px; ikinci kelimenin maskesinin hemen dışında gri yumuşatma pikselleri.
+        // Birinci kelimenin halkası bu grileri görse reddederdi; diğer yazıların OTHER_HALO px çevresi sayılmadığı için ikisi de dolar.
+        let mut img = RgbImage::from_pixel(240, 120, Rgb([255, 255, 255]));
+        fill_rect(&mut img, 52, 52, 98, 68, Rgb([0, 0, 0]));
+        fill_rect(&mut img, 106, 52, 168, 68, Rgb([0, 0, 0]));
+        let mut mask = GrayImage::new(240, 120);
+        rect(&mut mask, 50, 50, 100, 70);
+        rect(&mut mask, 104, 50, 170, 70);
+        for y in 49..71 {
+            img.put_pixel(103, y, Rgb([170, 170, 170]));
+        }
+        let parts = [part(50, 50, 100, 70, 0.99), part(104, 50, 170, 70, 0.99)];
+        assert_eq!(flat_pass(&img, &mask, 2, Some(&parts)).stats, FlatStats { flat: 2, model: 0 });
+    }
+
+    #[test]
+    fn line_beside_text_is_ignored_but_line_under_text_goes_to_model() {
+        // yazının 3 px üstünden geçen 1 px gri çizgi maskeye girmez; düz boya yalnız maskeyi boyar, çizgi kalır: dolar
+        let (mut img, mask) = page(255);
+        for x in 40..200 {
+            img.put_pixel(x, 65, Rgb([150, 150, 150]));
+        }
+        let f = flat_pass(&img, &mask, 2, Some(&[part(78, 68, 162, 86, 0.99)]));
+        assert_eq!(f.stats, FlatStats { flat: 1, model: 0 });
+        assert_eq!(f.work.get_pixel(100, 65)[0], 150, "çizgi bozulmamalı");
+        // yazının altından geçen dikey çizgi: halkayı içten dışa keser, modele gider
+        let (mut img, mask) = page(255);
+        for y in 40..120 {
+            for x in 119..121 {
+                img.put_pixel(x, y, Rgb([150, 150, 150]));
+            }
+        }
+        assert_eq!(flat_pass(&img, &mask, 2, Some(&[part(78, 68, 162, 86, 0.99)])).stats, FlatStats { flat: 0, model: 1 });
+    }
+
+    #[test]
+    fn server_probability_is_ignored_only_the_ring_decides() {
+        // sunucu "düz değil" (0.0) dese de, hiç parça olmasa da, veri hiç gelmese de: halka tek renk beyaz -> dolar
         let (img, mask) = page(255);
-        let f = flat_pass(&img, &mask, 2, Some(&[part(78, 68, 162, 86, 0.79)]));
-        assert_eq!(f.stats, FlatStats { flat: 0, model: 1 });
-        assert_eq!(f.work.as_raw(), img.as_raw());
-        assert_eq!(f.remaining.as_raw(), mask.as_raw());
+        for parts in [Some(&[part(78, 68, 162, 86, 0.0)][..]), Some(&[][..]), None] {
+            assert_eq!(flat_pass(&img, &mask, 2, parts).stats, FlatStats { flat: 1, model: 0 });
+        }
     }
 
     #[test]
@@ -1062,34 +1226,12 @@ mod tests {
     }
 
     #[test]
-    fn server_rule_needs_a_part_and_all_parts_ok() {
-        let (img, mask) = page(255);
-        // kesişen parça yok
-        assert_eq!(flat_pass(&img, &mask, 2, Some(&[part(0, 0, 20, 20, 0.99)])).stats.model, 1);
-        assert_eq!(flat_pass(&img, &mask, 2, Some(&[])).stats.model, 1);
-        // kesişenlerden biri düşük
-        assert_eq!(flat_pass(&img, &mask, 2, Some(&[part(70, 60, 120, 95, 0.99), part(120, 60, 170, 95, 0.5)])).stats.model, 1);
-        assert_eq!(flat_pass(&img, &mask, 2, Some(&[part(70, 60, 120, 95, 0.99), part(120, 60, 170, 95, 0.95)])).stats.flat, 1);
-    }
-
-    #[test]
     fn server_rule_pixel_check_catches_grey_band_under_text() {
         // ince çizgiler sınıflandırıcının işi; piksel kontrolü zeminin rengine bakar (balon çizgisi takılmasın diye %25 sapmaya izin var)
         let (mut img, mask) = page(255);
         fill_rect(&mut img, 40, 58, 200, 96, Rgb([120, 120, 120])); // yazının çevresini kaplayan gri bant
         let f = flat_pass(&img, &mask, 2, Some(&[part(78, 68, 162, 86, 0.99)]));
         assert_eq!(f.stats, FlatStats { flat: 0, model: 1 });
-    }
-
-    #[test]
-    fn no_server_data_falls_back_to_ring_rule() {
-        let mut img = RgbImage::from_pixel(200, 200, Rgb([255, 255, 255]));
-        fill_rect(&mut img, 50, 90, 150, 100, Rgb([0, 0, 0]));
-        let mut mask = GrayImage::new(200, 200);
-        rect(&mut mask, 48, 88, 152, 102);
-        assert_eq!(flat_pass(&img, &mask, 2, None).stats.flat, 1);
-        // aynı sayfa, sunucu "parça yok" derse (veri var) model
-        assert_eq!(flat_pass(&img, &mask, 2, Some(&[])).stats, FlatStats { flat: 0, model: 1 });
     }
 
     #[test]
