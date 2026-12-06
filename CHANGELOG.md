@@ -5,6 +5,14 @@ Yeni bir sürüm çıkmadan önce "Yayınlanmadı" bölümündekiler o sürümü
 
 ## [Yayınlanmadı]
 
+## [0.7.2] - 2026-12-06
+
+- Kullanıcı klasörünün adında Türkçe harf varsa (ı, ş, ğ, …) Python modellerinin (SDNQ, PyTorch LaMa) dosya bulamayıp kapanması düzeltildi.
+- Veri klasörü taşınınca Python ortamı bozuluyordu ("uv trampoline failed to spawn Python child process"); uygulama artık bunu fark edip ortamı yeniden kuruyor. Modeli bir kez daha indirmek yeterli; büyük paketler yeniden indirilmez.
+- "Kurulum günlüğünü aç" klasör adında boşluk varken günlük yerine Belgeler'i açıyordu; düzeltildi.
+
+*English:* Fixed Python models (SDNQ, PyTorch LaMa) failing to find files when the Windows user folder name contains non-ASCII letters; a moved data folder no longer leaves a broken Python environment ("uv trampoline failed to spawn Python child process"), the app rebuilds it on the next model download without re-downloading the large packages; "Open setup log" opened Documents instead of the log when the path contained a space.
+
 ## [0.7.1] - 2026-12-06
 
 - FLUX.2 Klein 4B (sd.cpp) NVIDIA kartlarda bölge başına ~%10 daha hızlı: sage attention açıldı (görüntü farkı yok). Mevcut kurulumlar yeniden indirme yapmadan hızlanır; yeni kurulumlar stable-diffusion.cpp'nin daha yeni sürümünü (master-1198) alır.
