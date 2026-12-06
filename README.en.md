@@ -12,7 +12,7 @@ Drop your pages in, the text is found automatically, and one click cleans it. Mi
 Get `SafInk_x.y.z_x64-setup.exe` from the [Releases](../../releases) page and install it.
 If Windows warns about an unknown publisher, choose **More info ▸ Run anyway**.
 
-**Linux (experimental):** run the `SafInk_x.y.z_amd64.AppImage` with `chmod +x SafInk_*.AppImage`, or install the `.deb` with `sudo apt install ./SafInk_*.deb`. Requires `webkit2gtk-4.1` and glibc 2.35+ (Ubuntu 22.04, Debian 12, Fedora 36 or newer). The GPU is used through Vulkan (NVIDIA included); the sd.cpp runtime is downloaded on first install.
+**Linux (experimental):** run the `SafInk_x.y.z_amd64.AppImage` with `chmod +x SafInk_*.AppImage`, or install the `.deb` with `sudo apt install ./SafInk_*.deb`. Requires `webkit2gtk-4.1` and glibc 2.38+ (Ubuntu 24.04, Debian 13, Fedora 39 or newer). The GPU is used through Vulkan (NVIDIA included); the sd.cpp runtime is downloaded on first install.
 The app updates itself when a new version is out.
 
 ## Usage
