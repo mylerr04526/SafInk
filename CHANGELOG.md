@@ -5,6 +5,12 @@ Yeni bir sürüm çıkmadan önce "Yayınlanmadı" bölümündekiler o sürümü
 
 ## [Yayınlanmadı]
 
+## [0.7.7] - 2026-12-07
+
+- Çalışma alanında seçilen model ile Tercihler'deki varsayılan model artık aynı: birinde değiştirince öteki de değişiyor.
+
+*English:* The model picked in the workspace and the default model in Preferences now stay in sync: changing one changes the other.
+
 ## [0.7.6] - 2026-12-06
 
 - Düz balon kararı artık balonları tanıyor (Koharu'nun sayfa düzeni modeli, Apache-2.0). Balon dışındaki yazılar her zaman seçili modele gider. Balon içindeki yazıda, balondan yazı çıkarılınca kalan zemin tamamen beyaz ya da siyahsa yazı o renkle boyanır; değilse modele gider.
