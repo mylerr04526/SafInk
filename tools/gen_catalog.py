@@ -105,8 +105,7 @@ add(id="sdcpp-flux2-klein-4b", name="FLUX.2 Klein 4B", backend="sdcpp", kind="re
     description="Desenli ve karmaşık arka planı yeniden çizerek yazıyı siler. Her ekran kartında çalışır.", description_en="Erases the text by redrawing patterned and complex backgrounds. Works on any graphics card.",
     license="Apache-2.0", license_url="https://huggingface.co/unsloth/FLUX.2-klein-4B-GGUF", min_vram_gb=6, min_ram_gb=16,
     params={"steps": 4, "cfg": 1.0, "guidance": 1.0, "sampler": "euler", "offload": True, "vae_tile": 512, "quant": "GGUF Q4_K_M",
-            # ölçüm (RTX 4060 Ti, 15 bölge): -%17 (sd.cpp 1063) / -%23 (1198); warmup=1 şart (varsayılan 8 > 4 adım, aksi halde önbellek hiç açılmaz)
-            "cache_mode": "dbcache", "cache_threshold": 0.08, "cache_warmup": 1,
+            # dbcache adım önbelleği kapalı: 4 adımda 1. adımın çıktısını tekrar kullanıp çizgileri gereksizce uzatıyordu
             # sage attention yalnızca CUDA derlemesinde (sd.cpp >= 1198): ek ~%8-15 hız, görüntü eşdeğer; false yapınca kapanır
             "sage_attn": True, **PAGE},
     files=[hf_file("unsloth/FLUX.2-klein-4B-GGUF", "flux-2-klein-4b-Q4_K_M.gguf", "diffusion"),

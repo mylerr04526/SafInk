@@ -5,6 +5,12 @@ Yeni bir sürüm çıkmadan önce "Yayınlanmadı" bölümündekiler o sürümü
 
 ## [Yayınlanmadı]
 
+## [0.7.8] - 2026-12-13
+
+- Klein (yeniden çizme) modelinde adım önbelleği kapatıldı: bazı bölgelerde çizgileri gereksizce uzatan, kendini tekrarlayan bozulmalara yol açıyordu. Klein biraz yavaşlar (~%20), görüntü daha temiz olur.
+
+*English:* The step cache is turned off for the Klein (redraw) model: in some regions it caused repeating artefacts such as lines being extended for no reason. Klein gets somewhat slower (~20%) but the output is cleaner.
+
 ## [0.7.7] - 2026-12-07
 
 - Çalışma alanında seçilen model ile Tercihler'deki varsayılan model artık aynı: birinde değiştirince öteki de değişiyor.
