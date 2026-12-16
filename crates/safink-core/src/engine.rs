@@ -118,14 +118,39 @@ impl Engine {
     pub fn emit(&self, e: Event) { (self.emit)(e) }
 
     /// Python ortamı kurulu ama balon modeli yoksa (önceki sürümlerden gelen kurulum) arka planda bir kez indirir.
+    /// Python ortamı ve balon modeli her bilgisayarda kurulu olsun: eksikse arka planda kurulur (bir kez; NVIDIA dışında CPU torch).
     pub fn ensure_bubble_model(self: &Arc<Self>) {
+        const ENV_ID: &str = "tool-sdnq-env";
         let cat = self.catalog();
-        let Some(spec) = cat.get(inpaint::bubble::MODEL_ID) else { return };
-        if inpaint::pyworker::env_ready(&self.paths) && !spec.is_installed(&self.paths) {
-            if let Err(e) = self.install_model(inpaint::bubble::MODEL_ID) {
-                crate::applog::line(&self.paths, &format!("balon modeli indirilemedi: {e}"));
-            }
+        let steps: Vec<ModelSpec> = [ENV_ID, inpaint::bubble::MODEL_ID]
+            .iter()
+            .filter_map(|id| cat.get(id))
+            .filter(|s| !s.is_installed(&self.paths))
+            .cloned()
+            .collect();
+        if steps.is_empty() {
+            return;
         }
+        let report = steps[0].id.clone();
+        let cancel = Arc::new(AtomicBool::new(false));
+        {
+            let mut g = self.dl_cancel.lock();
+            if g.contains_key(ENV_ID) || g.contains_key(inpaint::bubble::MODEL_ID) {
+                return;
+            }
+            g.insert(report.clone(), cancel.clone());
+        }
+        let me = self.clone();
+        let token = self.settings.read().hf_token.clone();
+        crate::applog::header(&self.paths, "kurulum: python ortamı + balon modeli (otomatik)");
+        tokio::spawn(async move {
+            let r = me.run_install_chain(&report, steps, &token, &cancel).await;
+            me.dl_cancel.lock().remove(&report);
+            match r {
+                Ok(()) => crate::applog::line(&me.paths, "kurulum tamam"),
+                Err(e) => crate::applog::line(&me.paths, &format!("python ortamı/balon modeli kurulamadı: {e:#}")),
+            }
+        });
     }
 
     /// "Maske kaynağı: Bu bilgisayar" seçiliyse yerel maske modelini (yoksa) arka planda indirir.
@@ -955,7 +980,9 @@ impl Engine {
         let (paths, em, c2) = (self.paths.clone(), self.clone(), cancel.clone());
         let r = tokio::task::spawn_blocking(move || {
             let lp = paths.clone();
-            inpaint::pyworker::setup_env(&paths, &uv, "https://download.pytorch.org/whl/cu128", &move |l| { crate::applog::line(&lp, l); em.emit(Event::EnvLog { line: l.to_string() }) }, &c2)
+            // NVIDIA: CUDA 12.8 torch; diğerleri: yalnız CPU torch (çok daha küçük; balon modeli CPU'da çalışır)
+            let index = if crate::catalog::hardware().nvidia() { "https://download.pytorch.org/whl/cu128" } else { "https://download.pytorch.org/whl/cpu" };
+            inpaint::pyworker::setup_env(&paths, &uv, index, &move |l| { crate::applog::line(&lp, l); em.emit(Event::EnvLog { line: l.to_string() }) }, &c2)
         })
         .await;
         done_flag.store(true, Ordering::Relaxed);

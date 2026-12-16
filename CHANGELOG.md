@@ -5,6 +5,13 @@ Yeni bir sürüm çıkmadan önce "Yayınlanmadı" bölümündekiler o sürümü
 
 ## [Yayınlanmadı]
 
+## [0.8.0] - 2026-12-16
+
+- Python ortamı ve balon modeli artık her bilgisayara kuruluyor (eksikse açılışta arka planda iner). NVIDIA olmayan bilgisayarlarda yalnız işlemci için olan, çok daha küçük torch iner; balon modeli işlemcide çalışır.
+- Balondan taşan yazı: balon düz beyaz/siyahsa yazının balonun içindeki kısmı doğrudan o renkle boyanır, balon çizgisi ve dışarı taşan kısım modele gider. Önceden yazının tamamı modele gidiyordu.
+
+*English:* The Python runtime and the bubble model are now installed on every computer (downloaded in the background at startup if missing). Computers without NVIDIA get a much smaller CPU-only torch and the bubble model runs on the CPU. Text that spills out of a balloon: if the balloon is plain white/black, the part inside the balloon is painted with that colour, and the balloon outline and the part outside go to the model. Before, the whole text went to the model.
+
 ## [0.7.9] - 2026-12-16
 
 - Tercihler > Temizleme'ye "Maske kaynağı" eklendi: yazı maskesi artık istenirse sunucu yerine bu bilgisayarda çıkarılabiliyor. Sunucudaki maske modelinin aynısı (~85 MB, bir kez iner) Windows'ta ekran kartında (DirectML), olmazsa işlemcide çalışır. Varsayılan yine sunucu.
