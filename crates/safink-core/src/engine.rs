@@ -508,6 +508,8 @@ impl Engine {
         let (mw, mh) = (img.width(), img.height());
         let mask = if mask.dimensions() != (mw, mh) { image::imageops::resize(&mask, mw, mh, image::imageops::FilterType::Nearest) } else { mask };
         let m = maskops::dilate(&mask, params.dilation);
+        // MT: maske yalnız renkli harf çekirdeğini alıp kalın beyaz konturda durursa kontur da maskeye katılır (LaMa beyaz leke bırakmasın)
+        let m = crate::postproc::expand_white_halo(&img, &m, crate::postproc::glyph_radius(mw, mh));
         // canlı temizlik: kutular ve biten her bölgenin temiz hâli arayüze gider (yazı gözün önünde silinir)
         let total = std::cell::Cell::new(0usize);
         let live = |l: crate::pipeline::Live| match l {

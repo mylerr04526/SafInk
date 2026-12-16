@@ -5,6 +5,14 @@ Yeni bir sürüm çıkmadan önce "Yayınlanmadı" bölümündekiler o sürümü
 
 ## [Yayınlanmadı]
 
+## [0.8.1] - 2026-12-16
+
+- Yeniden çizme (Klein) sonrası ton eşleme MangaTranslator'ın yeni sürümüne güncellendi: renk farkı LAB'da ölçülüyor, aykırı pikseller atılıyor, koyu/orta/açık tonlar ayrı ayrı yerel düzeltiliyor ve düz kenarlardaki dikiş kapatılıyor. Referans, Koharu'daki gibi maskeden 8 px uzaktan okunuyor; harfin konturu ya da parlaması tonu bozmuyor.
+- LaMa'dan önce maskenin hemen dışındaki silik JPEG haleleri düz tona sabitleniyor; düz kâğıtta deliğin içinde koyu kıvrık çizgiler çıkmıyor.
+- Maske yalnız renkli harfi alıp kalın beyaz konturda duruyorsa kontur da maskeye katılıyor; LaMa beyaz leke bırakmıyor.
+
+*English:* Tone matching after redraw (Klein) follows MangaTranslator's new version: colour difference is measured in LAB, outliers are dropped, dark/mid/light tones are corrected locally, and seams on flat edges are closed. As in Koharu, the reference is read 8 px away from the mask so a letter's outline or glow no longer skews the tone. Before LaMa, faint JPEG halos just outside the mask are snapped to the flat tone, so no dark curved strokes appear inside the hole on plain paper. When the mask only covers a coloured letter inside a thick white outline, the outline is added to the mask so LaMa no longer leaves a white blob.
+
 ## [0.8.0] - 2026-12-16
 
 - Python ortamı ve balon modeli artık her bilgisayara kuruluyor (eksikse açılışta arka planda iner). NVIDIA olmayan bilgisayarlarda yalnız işlemci için olan, çok daha küçük torch iner; balon modeli işlemcide çalışır.

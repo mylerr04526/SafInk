@@ -798,6 +798,8 @@ pub fn clean_dilated_live(
                 }
             }
         }
+        // MT: LaMa girdisinde maskenin hemen dışındaki JPEG halkaları düz tona sabitlenir (çıktı yine yalnız maske içine yazılır)
+        let crop = crate::postproc::suppress_lama_ringing(&crop, &cm);
         let out = inp.inpaint(&crop, &cm, &Ctx { cancel })?;
         if out.dimensions() != (cw, ch) {
             bail!("model beklenmeyen boyut döndürdü: {:?} (beklenen {}x{})", out.dimensions(), cw, ch);
