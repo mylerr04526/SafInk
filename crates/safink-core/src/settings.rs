@@ -40,6 +40,8 @@ pub struct Settings {
     pub low_vram_user_set: bool,
     /// Yazı çevresindeki zemin düzse (balon içi) modele gitmeden ortanca renkle doldur.
     pub flat_fill: bool,
+    /// Yazı maskesi nerede çıkarılır: "server" (SafInk sunucusu) | "local" (aynı model bu bilgisayarda).
+    pub mask_source: String,
 }
 
 impl Default for Settings {
@@ -63,6 +65,7 @@ impl Default for Settings {
             low_vram: auto_low_vram(),
             low_vram_user_set: false,
             flat_fill: true,
+            mask_source: "server".into(),
         }
     }
 }

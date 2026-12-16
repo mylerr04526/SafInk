@@ -20,7 +20,13 @@ fn e2s<E: std::fmt::Display>(e: E) -> String { e.to_string() }
 #[tauri::command]
 fn get_settings(eng: Eng) -> Settings { eng.settings.read().clone() }
 #[tauri::command]
-fn save_settings(eng: Eng, settings: Settings) -> R<()> { eng.set_settings(settings).map_err(e2s) }
+fn save_settings(eng: Eng, settings: Settings) -> R<()> {
+    eng.set_settings(settings).map_err(e2s)?;
+    // "Maske kaynağı: Bu bilgisayar" seçildiyse yerel maske modeli arka planda iner
+    let e2 = eng.inner().clone();
+    tauri::async_runtime::spawn(async move { e2.ensure_seg_model() });
+    Ok(())
+}
 /// Arayüz dili ("tr" | "en"): arka uç iletileri bu dilde üretilir (bkz. docs/ipc.md).
 #[tauri::command]
 fn set_locale(locale: String) { safink_core::loc::set(&locale) }
@@ -218,7 +224,10 @@ fn main() {
             }))?;
             // önceki sürümden Python ortamı kurulu olanlara balon modeli (arka planda, bir kez)
             let e2 = eng.clone();
-            tauri::async_runtime::spawn(async move { e2.ensure_bubble_model() });
+            tauri::async_runtime::spawn(async move {
+                e2.ensure_bubble_model();
+                e2.ensure_seg_model();
+            });
             app.manage(eng);
             Ok(())
         })

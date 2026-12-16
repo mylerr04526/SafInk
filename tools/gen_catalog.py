@@ -100,6 +100,14 @@ add(id="tool-bubble-koharu", name="Balon modeli (Koharu)", backend="bubble", kin
     files=[hf_file("mayocream/koharu-layout-highres", "model.safetensors", "weights", rev=BUBBLE_REV),
            hf_file("mayocream/koharu-layout-highres", "config.json", "config", rev=BUBBLE_REV)])
 
+# Yerel maske modeli: sunucudaki YOLO26m-seg'in aynısı (ONNX), "Maske kaynağı: Bu bilgisayar" seçilince iner. Sabit commit.
+SEG_REV = "cbc190753cc28637a2cd1b03bc1803a1ea8201db"
+add(id="tool-seg-local", name="Yazı maskesi modeli (yerel)", backend="seg", kind="runtime", variant="seg",
+    description="Yazı maskesini sunucu yerine bu bilgisayarda çıkarır (sunucudaki modelin aynısı).",
+    description_en="Finds the text mask on this computer instead of the server (same model as the server).",
+    license="CC-BY-NC-4.0", license_url="https://huggingface.co/edsseds/safink-text-seg",
+    files=[hf_file("edsseds/safink-text-seg", "seg.onnx", "model", rev=SEG_REV)])
+
 # ---- Yeniden çizim (MangaTranslator'ın Klein 4B ayarları: 4 adım, guidance 1.0, euler) ----
 add(id="sdcpp-flux2-klein-4b", name="FLUX.2 Klein 4B", backend="sdcpp", kind="redraw", mode="edit", recommended=True,
     description="Desenli ve karmaşık arka planı yeniden çizerek yazıyı siler. Her ekran kartında çalışır.", description_en="Erases the text by redrawing patterned and complex backgrounds. Works on any graphics card.",

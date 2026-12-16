@@ -206,6 +206,27 @@
    ]
   },
   {
+   "id": "tool-seg-local",
+   "name": "Yazı maskesi modeli (yerel)",
+   "backend": "seg",
+   "kind": "runtime",
+   "variant": "seg",
+   "description": "Yazı maskesini sunucu yerine bu bilgisayarda çıkarır (sunucudaki modelin aynısı).",
+   "description_en": "Finds the text mask on this computer instead of the server (same model as the server).",
+   "license": "CC-BY-NC-4.0",
+   "license_url": "https://huggingface.co/edsseds/safink-text-seg",
+   "files": [
+    {
+     "name": "seg.onnx",
+     "role": "model",
+     "url": "https://huggingface.co/edsseds/safink-text-seg/resolve/cbc190753cc28637a2cd1b03bc1803a1ea8201db/seg.onnx",
+     "sha256": "e539068f9621abdfddd49e906621682c792e84d5ff135f400dbf36a5faa5395d",
+     "size": 89466750,
+     "only": ""
+    }
+   ]
+  },
+  {
    "id": "sdcpp-flux2-klein-4b",
    "name": "FLUX.2 Klein 4B",
    "backend": "sdcpp",

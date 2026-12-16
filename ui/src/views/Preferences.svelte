@@ -84,6 +84,8 @@
             <div class="prow">{@render row(t('prefs.default_model'), t('prefs.default_model_help'))}<Select bind:value={s.model_id} options={modelOpts} width="320px" /></div>
             <div class="prow">{@render row(t('prefs.dilation'), t('prefs.dilation_help'))}<Scrub bind:value={s.dilation} min={0} max={16} unit="px" width="220px" /></div>
             <div class="prow">{@render row(t('prefs.feather'), t('prefs.feather_help'))}<Scrub bind:value={s.feather} min={0} max={16} unit="px" width="220px" /></div>
+            <div class="prow">{@render row(t('prefs.mask_source'), s.mask_source === 'local' ? t('prefs.mask_source_local_help') : t('prefs.mask_source_server_help'))}
+              <Segmented bind:value={s.mask_source} options={[{ value: 'server', label: t('prefs.mask_server') }, { value: 'local', label: t('prefs.mask_local') }]} /></div>
             <div class="prow">{@render row(t('prefs.flat_fill'))}<Switch bind:checked={s.flat_fill} /></div>
             <div class="prow">{@render row(t('prefs.low_vram'), t('prefs.low_vram_help'))}<Switch bind:checked={s.low_vram} /></div>
           {:else if app.prefsTab === 'ui'}

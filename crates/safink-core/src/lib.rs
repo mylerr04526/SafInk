@@ -8,6 +8,7 @@ pub mod engine;
 pub mod imgio;
 pub mod inpaint;
 pub mod loc;
+pub mod localseg;
 pub mod maskops;
 pub mod mtcrop;
 pub mod paths;

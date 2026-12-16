@@ -5,6 +5,12 @@ Yeni bir sürüm çıkmadan önce "Yayınlanmadı" bölümündekiler o sürümü
 
 ## [Yayınlanmadı]
 
+## [0.7.9] - 2026-12-16
+
+- Tercihler > Temizleme'ye "Maske kaynağı" eklendi: yazı maskesi artık istenirse sunucu yerine bu bilgisayarda çıkarılabiliyor. Sunucudaki maske modelinin aynısı (~85 MB, bir kez iner) Windows'ta ekran kartında (DirectML), olmazsa işlemcide çalışır. Varsayılan yine sunucu.
+
+*English:* Preferences > Cleaning now has a "Mask source" option: the text mask can be made on this computer instead of the server. The same mask model as the server (~85 MB, downloaded once) runs on the graphics card on Windows (DirectML), otherwise on the CPU. The server stays the default.
+
 ## [0.7.8] - 2026-12-13
 
 - Klein (yeniden çizme) modelinde adım önbelleği kapatıldı: bazı bölgelerde çizgileri gereksizce uzatan, kendini tekrarlayan bozulmalara yol açıyordu. Klein biraz yavaşlar (~%20), görüntü daha temiz olur.

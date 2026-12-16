@@ -79,6 +79,8 @@ pub struct Engine {
     bubble: Mutex<Option<inpaint::bubble::BubbleModel>>,
     /// Balon modeli bu oturumda yüklenemedi: her sayfada yeniden denenmez (düz doldurma halka kuralına döner).
     bubble_failed: AtomicBool,
+    /// Yerel maske modeli (Maske kaynağı: Bu bilgisayar); ilk kullanımda yüklenir.
+    localseg: Arc<Mutex<Option<crate::localseg::LocalSeg>>>,
 }
 
 fn emit_page(e: &Engine, id: i64) {
@@ -109,6 +111,7 @@ impl Engine {
             restart_pending: AtomicBool::new(false),
             bubble: Mutex::new(None),
             bubble_failed: AtomicBool::new(false),
+            localseg: Arc::new(Mutex::new(None)),
         }))
     }
 
@@ -123,6 +126,54 @@ impl Engine {
                 crate::applog::line(&self.paths, &format!("balon modeli indirilemedi: {e}"));
             }
         }
+    }
+
+    /// "Maske kaynağı: Bu bilgisayar" seçiliyse yerel maske modelini (yoksa) arka planda indirir.
+    pub fn ensure_seg_model(self: &Arc<Self>) {
+        if self.settings.read().mask_source != "local" {
+            return;
+        }
+        let cat = self.catalog();
+        let Some(spec) = cat.get(crate::localseg::MODEL_ID) else { return };
+        if !spec.is_installed(&self.paths) && !self.dl_cancel.lock().contains_key(crate::localseg::MODEL_ID) {
+            if let Err(e) = self.install_model(crate::localseg::MODEL_ID) {
+                crate::applog::line(&self.paths, &format!("yerel maske modeli indirilemedi: {e}"));
+            }
+        }
+    }
+
+    /// Yerel maske: model iniyorsa bitmesini bekler, sonra sayfayı bu bilgisayarda maskeler.
+    async fn local_mask(&self, page: &Page, conf: f32, ctl: &JobCtl, on_wait: &(dyn Fn(f64, &str) + Send + Sync)) -> Result<(Vec<u8>, i64)> {
+        let id = crate::localseg::MODEL_ID;
+        let spec = self.catalog().get(id).cloned().ok_or_else(|| anyhow!(crate::loc::pick("yerel maske modeli katalogda yok", "the local mask model is not in the catalog")))?;
+        while !spec.is_installed(&self.paths) {
+            if !self.dl_cancel.lock().contains_key(id) {
+                bail!(crate::loc::pick(
+                    "yerel maske modeli kurulu değil (Tercihler > Maske kaynağı; ya da Modeller'den indirin)",
+                    "the local mask model is not installed (Preferences > Mask source, or download it from Models)"
+                ));
+            }
+            if ctl.cancel.load(Ordering::Relaxed) {
+                bail!(crate::loc::pick("iptal edildi", "cancelled"));
+            }
+            on_wait(0.5, &crate::loc::pick("yerel maske modeli iniyor", "downloading the local mask model"));
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        }
+        let paths = self.paths.clone();
+        let slot = self.localseg.clone();
+        let src = PathBuf::from(&page.path);
+        tokio::task::spawn_blocking(move || -> Result<(Vec<u8>, i64)> {
+            let img = imgio::load_rgb(&src)?;
+            let mut g = slot.lock();
+            if g.is_none() {
+                *g = Some(crate::localseg::LocalSeg::new(&paths, &spec)?);
+            }
+            let (mask, n) = g.as_mut().unwrap().segment(&img, conf)?;
+            let mut png = Vec::new();
+            image::DynamicImage::ImageLuma8(mask).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)?;
+            Ok((png, n as i64))
+        })
+        .await?
     }
 
     /// Sayfanın balon etiketleri (önbellekten ya da modelden). Model/ortam yoksa ya da hata olursa `None`: düz doldurma
@@ -347,7 +398,17 @@ impl Engine {
 
     async fn ensure_mask(&self, page: &Page, conf: f32, ctl: &JobCtl, on_wait: &(dyn Fn(f64, &str) + Send + Sync)) -> Result<()> {
         let mp = self.paths.mask_file(&page.sha256, conf);
-        if !mp.exists() {
+        if !mp.exists() && self.settings.read().mask_source == "local" {
+            let (png, det) = self.local_mask(page, conf, ctl, on_wait).await?;
+            crate::paths::atomic_write(&mp, &png)?;
+            let _ = std::fs::write(mp.with_extension("det"), det.to_string());
+            let _ = std::fs::remove_file(self.paths.flat_file(&page.sha256, conf));
+            if matches!(page.status.as_str(), "new" | "error" | "mask_fetched") {
+                self.db.set_mask_info(page.id, conf as f64, det)?;
+            } else {
+                self.db.set_conf(page.id, conf as f64, det)?;
+            }
+        } else if !mp.exists() {
             let api = self.api_client()?;
             let src = PathBuf::from(&page.path);
             let mut bytes = tokio::fs::read(&src).await?;

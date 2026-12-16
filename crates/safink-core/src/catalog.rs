@@ -156,7 +156,7 @@ impl ModelSpec {
     /// Kullanıcıya gösterilsin mi? (Çalışma ortamları hiç; SDNQ yalnızca NVIDIA'da.)
     pub fn visible(&self) -> bool {
         match self.backend.as_str() {
-            "tool" | "bubble" => false,
+            "tool" | "bubble" | "seg" => false,
             "sdnq" => hardware().nvidia(),
             _ => true,
         }
